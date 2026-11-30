@@ -209,7 +209,11 @@ export default function DistributorAsCustomerPage() {
             הערה כללית: {order.comment}
           </p>
         )}
-        <FamilyGroupedLines families={families} emptyLabel="אין עדיין הזמנה עבור לקוח זה." />
+        <FamilyGroupedLines
+          families={families}
+          emptyLabel="אין עדיין הזמנה עבור לקוח זה."
+          largeQuantities
+        />
       </ExpandableEntityRow>
     );
   });
