@@ -183,6 +183,10 @@ export default function DistributorAsCustomerPage() {
         key={customer.id}
         name={customer.name}
         tone={tone}
+        // The green row and tick follow the order alone: on a closed day every
+        // name above is green, but only those who sent keep this look
+        // (James, 2026-11-30).
+        sent={order?.status === "submitted"}
         caption={caption}
         expanded={expandedIds.has(customer.id)}
         onToggle={() => toggleExpanded(customer.id)}
