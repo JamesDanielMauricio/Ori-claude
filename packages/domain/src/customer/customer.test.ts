@@ -1191,15 +1191,24 @@ describe("customer ordering module", () => {
     expect(overbookingRows).toHaveLength(1);
     expect(overbookingRows[0]).toMatchObject({ recipientType: "backoffice" });
     expect((overbookingRows[0]!.payload as { productOverbooking: string }).productOverbooking).toBe("5");
+    // 0113: the product's full name — family and variety; this variety has
+    // no size, so nothing (not even a space) follows the variety.
+    expect((overbookingRows[0]!.payload as { productName: string }).productName).toBe(
+      `${grower.familyName} ${grower.varietyName}`,
+    );
   }, 30000);
 
   it("submit_order enqueues stock_fully_exhausted exactly when demand consumes supply plus its overbooking room — id 11", async () => {
     const grower = await createTestGrowerWithProduct();
     cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
     const day = await createOpenTestDay(admin.userId);
-    // Supply 10, overbooking 5 — orderable while demand < 15.
+    // Supply 10, overbooking 5 — orderable while demand < 15. A size too, so
+    // the message's product name must carry it (0113).
     await pickLine(day.id, grower.companyId, grower.varietyId, 10);
-    await db.update(productVarieties).set({ noOverbooking: "5" }).where(eq(productVarieties.id, grower.varietyId));
+    await db
+      .update(productVarieties)
+      .set({ noOverbooking: "5", sizes: "XL" })
+      .where(eq(productVarieties.id, grower.varietyId));
 
     const customer = await createTestCustomer(day.id);
     const client = await signedInCustomer(customer.companyId);
@@ -1246,6 +1255,10 @@ describe("customer ordering module", () => {
     const exhaustedRows = afterCrossing.filter((row) => row.templateKey === "stock_fully_exhausted");
     expect(exhaustedRows).toHaveLength(1);
     expect(exhaustedRows[0]).toMatchObject({ recipientType: "backoffice" });
+    // 0113: the product's full name — family, variety and size.
+    expect((exhaustedRows[0]!.payload as { productName: string }).productName).toBe(
+      `${grower.familyName} ${grower.varietyName} XL`,
+    );
   }, 30000);
 
   it("max_orderable_for_customer (migration 0042) tracks the lower of the variety's cap and remaining stock, and submit_order enforces it only on a direct customer submission", async () => {
