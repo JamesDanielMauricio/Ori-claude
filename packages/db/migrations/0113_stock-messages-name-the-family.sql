@@ -6,12 +6,22 @@
 --
 -- What changes: submit_order fills productName for its two stock messages,
 -- stock_overbooking_reached (10) and stock_fully_exhausted (11), with
--- message_product_name(family, variety, sizes) — the name every other WhatsApp
--- message already uses (0102): "<family> <variety> <size>", the family left
--- out when the variety has the same name, the size when there is none. The
--- message texts are unchanged. The function is otherwise 0111's, unchanged;
--- the one change is marked "0113". The signature is unchanged, so nothing is
--- dropped first.
+-- message_product_name(family, variety, sizes) (0102) — the name the office's
+-- new-order message and the customer's end-of-day message already use:
+-- "<family> <variety> <size>", the family left out when the variety has the
+-- same name, the size when there is none. (The grower's and the transporter's
+-- closing lists show the same three parts in their own layout,
+-- compose_order_details_text.) The message texts are unchanged. The function
+-- is otherwise 0111's, unchanged; the one change is marked "0113". The
+-- signature is unchanged, so nothing is dropped first.
+--
+-- A second reader of productName changes with it, as intended: the office
+-- message limit (0082, enqueue_backoffice_notification — at most 5 messages
+-- of one kind about one company, or one product for stock alerts, within 10
+-- minutes) tells products apart by this name. Until now every product sharing
+-- a variety name (all 7 "עשור" products) shared one allowance, so a 6th alert
+-- of the same kind among them within 10 minutes would have been skipped; now
+-- each product has its own, as that limit's comment says it should.
 --
 -- Rollout: run on dev by hand first; on live it runs on merge, before the web
 -- app is deployed (no web change depends on it). Messages already queued keep
@@ -479,9 +489,10 @@ begin
       where dp.trading_day_id = p_trading_day_id
         and dpp.product_variety_id = v_variety_id;
 
-      -- 0113: the product's full name, as every other message writes it —
-      -- family, variety, size (message_product_name, 0102) — not the variety
-      -- alone, which several families share.
+      -- 0113: the product's full name — family, variety, size — through
+      -- message_product_name (0102), as the office's new-order message and
+      -- the customer's end-of-day message already name products; not the
+      -- variety alone, which several families share.
       select coalesce(pv.no_overbooking, 0), public.message_product_name(pf.name, pv.name, pv.sizes)
         into v_overbooking, v_product_name
       from public.product_varieties pv
