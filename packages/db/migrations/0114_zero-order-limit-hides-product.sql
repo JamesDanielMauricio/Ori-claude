@@ -25,6 +25,11 @@
 --      one of those arrangements is from a grower's closed pick (the truck
 --      icon), 0089's rule refuses (P0010) and the whole save is undone: the
 --      office reopens the pick first, as for any change to its arranging.
+--      The trigger first waits for any order send in progress on that day
+--      (submit_order's per-day lock, 0068), so a line saved at the same
+--      moment can't slip past the delete.
+--   4. The comments on the column, on save_product and on the catalog say
+--      the new rule (each otherwise unchanged).
 --
 -- Rollout: run on dev by hand first; on live it runs on merge. Before merging,
 -- the office types a number for every product that should stay orderable (on
@@ -279,6 +284,19 @@ security invoker
 set search_path = ''
 as $$
 begin
+  -- First wait for any order send in progress on that day: the same per-day
+  -- lock submit_order takes (0068 — so its "taken nowhere else" note no longer
+  -- holds). Without it, a customer's line saved at the same moment could be
+  -- written just after the delete below looked, and stay behind on a product
+  -- no one can see. With it, such a send either finishes first, and its line
+  -- is deleted here, or starts after, and meets the new limit and is refused.
+  -- No circular wait: submit_order locks its order row and then this lock,
+  -- and inserting an order line needs only a KEY SHARE lock on the product
+  -- row, which this save's own row lock does not block.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('submit_order:' || td.id::text, 0))
+  from public.trading_days td
+  where td.phase <> 'closed';
+
   -- Only the day that isn't closed (at most one: trading_days_single_open_idx).
   -- A closed day's orders are history.
   delete from public.daily_order_products dop
@@ -309,3 +327,17 @@ create trigger product_varieties_zero_limit_deletes_open_day_orders
   when (coalesce(old.number_of_orders_per_customer, 0) > 0
         and coalesce(new.number_of_orders_per_customer, 0) = 0)
   execute function public.delete_open_day_orders_when_order_limit_zeroed();
+
+-- 4. The comments that still described the old rule (empty = no limit), each
+--    re-stated from its current text with only that part changed.
+comment on column "public"."product_varieties"."number_of_orders_per_customer" is
+  'Max pallets of this variety any one customer may request on a single order line. 0 or null (an empty box) = the product cannot be ordered: it is listed to no one, and changing it from above 0 to 0 or null deletes its order lines on the trading day that is not closed (migration 0114). Read by max_orderable_for_customer(); enforced client-side (the customer order screen''s quantity control becomes a dropdown capped at this number) and server-side (submit_order, direct customer submissions only).';
+
+comment on function public.save_product(
+  uuid, uuid, text, text, public.pack_type, numeric, numeric, numeric, text, numeric,
+  boolean, boolean, integer, integer, jsonb, text
+) is
+  'Backoffice-only. Upserts a product variety with optimistic concurrency (p_expected_version must match the current row; raises P0003 on conflict). Pass p_id = null to create (version starts at 1, p_expected_version ignored). p_number_of_orders_per_customer is the variety-level order cap (migration 0042); 0 or null means the product cannot be ordered, and saving it from above 0 to 0 or null deletes its order lines on the trading day that is not closed (migration 0114; refused with P0010 when one of them is arranged from a closed pick). p_customer_pallet_caps is ignored: the per-customer cap was removed (migration 0087) and the argument is kept only so a client that still sends it keeps working. p_image_url (0094): the variety''s picture link — null keeps the stored picture, empty text removes it, other text is saved trimmed.';
+
+comment on function public.get_orderable_catalog_for_customer(uuid, uuid) is
+  'Security definer (migration 0056), so customers — who cannot read product_varieties directly — can still browse the catalog. A signed-in user with a profile reads their own company''s catalog (p_customer_company_id omitted); backoffice may pass p_customer_company_id to read any customer''s — raises FORBIDDEN for any other caller, and for an account with no profile. Customers and distributors get different lists, chosen by the caller''s role (never by a parameter), migration 0064. Neither list includes a variety whose number_of_orders_per_customer is 0 or null: such a product cannot be ordered, not even when it is already on the order (migration 0114). Picking = pallets_picked + leftover_pallets summed over every grower for the day; no_overbooking is not picking. A CUSTOMER sees a variety when it has picking AND it is not fully ordered (is_orderable), or when it has picking and is already in their own order (so a fully ordered product stays visible to whoever ordered it) — except a variety on the calling customer''s own blocked list (profile_blocked_products), which is never shown to them, even when it is in their order (migration 0072); and a customer user with a product category (profiles.product_category: fruit or vegetable) sees only families of that category or both, plus any variety already on their order with pallets (migration 0090). A variety whose picking is 0 is not shown to a customer even if it is in their order. A DISTRIBUTOR (backoffice) sees every variety that has picking, fully ordered or not (is_orderable is false for those), plus every line already in the target company''s order whatever its picking (unless its order limit is 0 or null, 0114); blocked lists do not apply to them. Prices: a customer gets them only when the day is not closed, the day''s daily_shops.can_see_prices is on AND their company''s can_see_product_prices is on (migration 0072, as in Bubble); backoffice gets them whenever the day''s daily_shops.can_see_prices is on. This is the only way a customer sees a price. sizes is the variety''s free-text size descriptor (product_varieties.sizes), meant to be shown beside variety_name. image_url is the variety''s family''s photo. max_orderable_for_customer is the target company''s own ceiling for that row (see max_orderable_for_customer()) — always populated, including on the backoffice on-behalf-of path, but only the customer''s own order screen''s UI treats it as a hard limit; the backoffice edit path lets staff override it. variety_image_url (0094) is the variety''s own picture (product_varieties.image_url), null when it has none; image_url stays the family''s photo.';
