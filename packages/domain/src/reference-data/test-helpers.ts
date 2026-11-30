@@ -4,6 +4,8 @@ import { db } from "@ori/db";
 import { companies, productFamilies, productVarieties } from "@ori/db/schema";
 import { eq } from "drizzle-orm";
 
+import { ORDERABLE_TEST_LIMIT } from "../lifecycle-engine/test-helpers";
+
 // Test-only fixtures for the reference-data module — mirrors
 // packages/domain/src/auth/test-helpers.ts (not part of the package's
 // public exports; see package.json). Company/user/sign-in fixtures
@@ -49,6 +51,9 @@ export interface CreateTestProductVarietyOptions {
   // The variety's overbooking allowance (product_varieties.no_overbooking); left at the column's
   // default of 0 when omitted. Lets a test build a product that has an allowance but no picking.
   noOverbooking?: number;
+  // The variety's order limit; ORDERABLE_TEST_LIMIT when omitted, so the
+  // product can be ordered. Pass null for an empty box (0 since migration 0114).
+  numberOfOrdersPerCustomer?: number | null;
 }
 
 export async function createTestProductVariety(options: CreateTestProductVarietyOptions) {
@@ -61,6 +66,8 @@ export async function createTestProductVariety(options: CreateTestProductVariety
       ...(options.noOverbooking === undefined
         ? {}
         : { noOverbooking: options.noOverbooking.toString() }),
+      numberOfOrdersPerCustomer:
+        options.numberOfOrdersPerCustomer === undefined ? ORDERABLE_TEST_LIMIT : options.numberOfOrdersPerCustomer,
     })
     .returning();
   if (!variety) throw new Error("failed to create test product variety");

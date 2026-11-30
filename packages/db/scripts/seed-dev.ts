@@ -239,6 +239,9 @@ try {
             priceRangeFrom: variety.priceType === "range" ? variety.from! : null,
             priceRangeTo: variety.priceType === "range" ? variety.to! : null,
             noOverbooking: variety.noOverbooking ?? "0",
+            // Since migration 0114 an empty order limit counts as 0 — the
+            // product can't be ordered — so every seeded product gets one.
+            numberOfOrdersPerCustomer: 9999,
           })
           .returning({ id: productVarieties.id });
         varietyIdsByFamily[family.name]!.push(varietyRow!.id);
