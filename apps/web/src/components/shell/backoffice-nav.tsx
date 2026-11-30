@@ -30,7 +30,7 @@ const OPERATIONAL_NAV: Array<{ href: string; label: string; icon: IconName }> = 
   // the catalog narrowed to the products growers actually have stock of on
   // whichever trading day the picker above is pointing at. It sits here
   // rather than beside "מוצרים" down in ניהול מערכת for the same reason
-  // "בשם מגדל" does — what it lists changes every day, so it is operational
+  // "מלאי מגדלים" does — what it lists changes every day, so it is operational
   // work on today, not reference-data upkeep.
   { href: "/backoffice/picked-products", label: "מוצרים שנקטפו", icon: "calendar" },
   // Acting on behalf of a grower/customer sits right before the arrangement
@@ -39,8 +39,8 @@ const OPERATIONAL_NAV: Array<{ href: string; label: string; icon: IconName }> = 
   // literally the two inputs "סידור" matches against — so a distributor
   // chasing a grower's missing pallets or a customer's stalled order finds
   // that one click above the screen where the mismatch actually shows up.
-  { href: "/backoffice/distributor-grower", label: "בשם מגדל", icon: "leaf" },
-  { href: "/backoffice/distributor-customer", label: "בשם לקוח", icon: "briefcase" },
+  { href: "/backoffice/distributor-grower", label: "מלאי מגדלים", icon: "leaf" },
+  { href: "/backoffice/distributor-customer", label: "הזמנות", icon: "briefcase" },
   // The same day, two ways round. "סידור" is the board — one grower's lot at
   // a time, worked down the customer list. "סידור לפי מוצרים" is the grid —
   // every product against every customer at once. Named for what each is
@@ -158,8 +158,8 @@ function NavGroups() {
 // it took roughly 60% of the screen and left the content column near 150px
 // wide — every backoffice screen was technically reachable and none of them
 // were usable. Nothing here is desktop-only by intent (the PRD never says
-// so), and the two oversight screens in particular — "בשם מגדל" and "בשם
-// לקוח" — are exactly what a distributor reaches for while away from a desk.
+// so), and the two oversight screens in particular — "מלאי מגדלים" and
+// "הזמנות" — are exactly what a distributor reaches for while away from a desk.
 export function BackofficeNav() {
   const [menuOpen, setMenuOpen] = useState(false);
 
