@@ -329,17 +329,18 @@ export function buildVarietyColumns({
       label: "מקס' הזמנות ללקוח",
       // The customer order screen's dropdown (order-product-list.tsx) reads
       // this as its own ceiling — never applied to a backoffice
-      // on-behalf-of edit, where staff may deliberately exceed it. Empty
-      // means uncapped.
-      render: (row) => orDash(row.number_of_orders_per_customer),
+      // on-behalf-of edit, where staff may deliberately exceed it. 0 or
+      // empty means the product can't be ordered and is hidden from every
+      // order screen (migration 0114), so an empty box shows as 0.
+      render: (row) => row.number_of_orders_per_customer ?? 0,
       renderEdit: () => (
         <input
           type="number"
           step="1"
-          // 1, not 0: saveProductInputSchema requires a positive cap, and
-          // "no cap" is the empty box, not zero.
-          min={1}
-          placeholder="ללא הגבלה"
+          // 0 is allowed: it (or an empty box) takes the product out of
+          // ordering — see zeroLimitNeedsWarning for the save's warning.
+          min={0}
+          placeholder="0"
           aria-label="כמות מקסימלית להזמנה ללקוח (Number of Orders per Customer)"
           className={`${inputClassName} w-28`}
           value={form.numberOfOrdersPerCustomer}

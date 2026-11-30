@@ -73,9 +73,11 @@ describe("errorMessage", () => {
     expect(
       errorMessage(thrownBy(() => saveProductInputSchema.parse({ ...validProduct, noOverbooking: -2 }))),
     ).toBe("המספר שהוזן קטן מדי.");
+    // An order limit of 0 is allowed since migration 0114 (the product can't
+    // be ordered); below 0 is still refused.
     expect(
       errorMessage(
-        thrownBy(() => saveProductInputSchema.parse({ ...validProduct, numberOfOrdersPerCustomer: 0 })),
+        thrownBy(() => saveProductInputSchema.parse({ ...validProduct, numberOfOrdersPerCustomer: -1 })),
       ),
     ).toBe("המספר שהוזן קטן מדי.");
     expect(
@@ -252,6 +254,13 @@ describe("errorMessage", () => {
     // Any other rule keeps its own words.
     const other = refusal("some_other_rule");
     expect(errorMessage(other)).toBe(other.message);
+  });
+
+  // Setting a product's order limit to 0 deletes the open day's orders; when
+  // one of them is arranged from a closed pick, 0089 refuses the save (0114).
+  it("shows the closed-pick refusal (P0010) in its own Hebrew", () => {
+    const closedPick = "הליקוט של המגדל סגור (סמל המשאית). כדי לשנות את הסידור שלו, פתחו את הליקוט מחדש.";
+    expect(errorMessage({ code: "P0010", message: closedPick })).toBe(closedPick);
   });
 });
 
