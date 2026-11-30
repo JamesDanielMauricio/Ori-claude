@@ -175,10 +175,12 @@ export const saveProductInputSchema = z.object({
   noOverbooking: z.number().int().min(0),
   highlightPriceFluctuations: z.boolean(),
   isSeasonalAvailable: z.boolean(),
-  // The customer order screen's per-line ceiling (migration 0042). Null
-  // means no cap. The only per-customer limit: a separate cap for one
+  // The customer order screen's per-line ceiling (migration 0042). 0 or null
+  // (an empty box) means the product can't be ordered: it is hidden from
+  // every order screen, and changing it to 0 deletes its orders on the open
+  // day (migration 0114). The only per-customer limit: a separate cap for one
   // customer was removed (migration 0087).
-  numberOfOrdersPerCustomer: z.number().int().positive().nullable(),
+  numberOfOrdersPerCustomer: z.number().int().min(0).nullable(),
   // Required when updating (the version the client last read); ignored by
   // the function on create. Null only ever legitimately occurs on create.
   expectedVersion: z.number().int().nullable(),

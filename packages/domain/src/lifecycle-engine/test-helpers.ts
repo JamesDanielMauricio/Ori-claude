@@ -25,6 +25,13 @@ import { and, eq } from "drizzle-orm";
 // other route into this package.
 export { parkOpenTradingDay, restoreParkedTradingDay } from "./trading-day-slot";
 
+// The order limit (מקס' הזמנות ללקוח) a test product gets unless a test says
+// otherwise. Since migration 0114 a product whose limit is 0 or empty can't be
+// ordered and is listed to no one, so a fixture left empty would vanish from
+// every shop a test builds. 9999 is the most one order line can hold (0109),
+// so it never limits a test: the stock is what does, as before.
+export const ORDERABLE_TEST_LIMIT = 9999;
+
 export interface TestGrowerWithProduct {
   companyId: string;
   familyId: string;
@@ -55,6 +62,9 @@ export interface CreateTestGrowerWithProductOptions {
   // close_arrangement snapshot onto daily_picks.pickup_time (0043). Defaults
   // to null, which is fine for callers that don't exercise that snapshot.
   defaultPickupTime?: string;
+  // The variety's order limit; ORDERABLE_TEST_LIMIT when omitted. Pass null
+  // for an empty box (which counts as 0 since migration 0114).
+  numberOfOrdersPerCustomer?: number | null;
 }
 
 // A grower with exactly one in-season product — the minimum shape
@@ -85,6 +95,8 @@ export async function createTestGrowerWithProduct(
       familyId: family.id,
       name: `זן בדיקה ${randomUUID()}`,
       ...(options.price === undefined ? {} : { price: options.price.toString() }),
+      numberOfOrdersPerCustomer:
+        options.numberOfOrdersPerCustomer === undefined ? ORDERABLE_TEST_LIMIT : options.numberOfOrdersPerCustomer,
     })
     .returning();
   if (!variety) throw new Error("failed to create test product variety");

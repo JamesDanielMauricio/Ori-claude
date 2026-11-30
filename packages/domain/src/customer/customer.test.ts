@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { db } from "@ori/db";
 import {
+  arrangementRecords,
   companies,
+  dailyArrangements,
   dailyPickProducts,
   dailyPicks,
   dailyShops,
@@ -24,14 +26,17 @@ import {
   signInTestUser,
 } from "@ori/domain/auth/testing";
 import {
+  createTestArrangementRecord,
   createTestGrowerWithProduct,
   createTestOrderProductLine,
   createTestTradingDay,
   deleteTestGrowerWithProduct,
   deleteTestTradingDay,
   getDailyPickForGrower,
+  getPickProductLine,
+  ORDERABLE_TEST_LIMIT,
 } from "@ori/domain/lifecycle-engine/testing";
-import { toSaveCustomerRpcArgs } from "@ori/domain/reference-data";
+import { type SaveProductInput, toSaveCustomerRpcArgs, toSaveProductRpcArgs } from "@ori/domain/reference-data";
 import {
   createTestProductFamily,
   createTestProductVariety,
@@ -1626,6 +1631,191 @@ describe("customer ordering module", () => {
     expect((await send(admin.client, [[open.varietyId, 2]], customer.companyId)).error).toBeNull();
     expect(await saved(blocked.varietyId)).toBeNull();
   }, 30000);
+
+  // James, 2026-12-01: a product whose מקס' הזמנות ללקוח is 0 or empty can't be
+  // ordered — customers aren't shown it and neither is the office ordering for
+  // them — and changing a product's number to 0 deletes its orders on the open
+  // day, so they can't be used for arranging.
+  describe("a product with no order limit (migration 0114)", () => {
+    // The 0072 test's three helpers, bound to one day and one customer.
+    function helpersFor(dayId: string, customerCompanyId: string) {
+      return {
+        listed: async (viewer: SupabaseClient<Database>, onBehalfOf?: string) => {
+          const { data, error } = await viewer.rpc(
+            "get_orderable_catalog_for_customer",
+            toOrderableCatalogRpcArgs({ tradingDayId: dayId, ...(onBehalfOf ? { customerCompanyId: onBehalfOf } : {}) }),
+          );
+          expect(error).toBeNull();
+          return data!.map((row) => row.variety_id);
+        },
+        send: (viewer: SupabaseClient<Database>, lines: Array<[string, number]>, onBehalfOf?: string) =>
+          viewer.rpc(
+            "submit_order",
+            toSubmitOrderRpcArgs({
+              tradingDayId: dayId,
+              lines: lines.map(([productVarietyId, palletsOrdered]) => ({ productVarietyId, palletsOrdered, comment: null })),
+              ...(onBehalfOf ? { customerCompanyId: onBehalfOf } : {}),
+            }),
+          ),
+        saved: async (varietyId: string) =>
+          (await getOrderProductLine((await getDailyOrderForCustomer(dayId, customerCompanyId))!.id, varietyId))
+            ?.palletsOrdered ?? null,
+      };
+    }
+
+    // Saves a product through save_product as the office, exactly as stored
+    // except for its order limit. Not parsed by saveProductInputSchema: these
+    // tests are about the database, whatever the screen's own check allows.
+    async function saveLimit(varietyId: string, limit: number | null) {
+      const [row] = await db.select().from(productVarieties).where(eq(productVarieties.id, varietyId));
+      if (!row) throw new Error("no such test product");
+      const toNumber = (value: string | null) => (value === null ? null : Number(value));
+      const input: SaveProductInput = {
+        id: row.id,
+        familyId: row.familyId,
+        name: row.name,
+        sizes: row.sizes,
+        packType: row.packType,
+        price: toNumber(row.price),
+        priceRangeFrom: toNumber(row.priceRangeFrom),
+        priceRangeTo: toNumber(row.priceRangeTo),
+        priceType: row.priceType,
+        noOverbooking: Number(row.noOverbooking),
+        highlightPriceFluctuations: row.highlightPriceFluctuations,
+        isSeasonalAvailable: row.isSeasonalAvailable,
+        numberOfOrdersPerCustomer: limit,
+        expectedVersion: row.version,
+      };
+      return admin.client.rpc("save_product", toSaveProductRpcArgs(input));
+    }
+
+    async function storedProduct(varietyId: string) {
+      const [row] = await db.select().from(productVarieties).where(eq(productVarieties.id, varietyId));
+      return row!;
+    }
+
+    it("get_orderable_catalog_for_customer and submit_order (migration 0114): a product whose limit is 0 or empty is listed to no one, even when it is on the order, and a customer can't order it; staff still can through the API", async () => {
+      const limited = await createTestGrowerWithProduct();
+      cleanupFns.push(() => deleteTestGrowerWithProduct(limited));
+      const zero = await createTestGrowerWithProduct({ numberOfOrdersPerCustomer: 0 });
+      cleanupFns.push(() => deleteTestGrowerWithProduct(zero));
+      const empty = await createTestGrowerWithProduct({ numberOfOrdersPerCustomer: null });
+      cleanupFns.push(() => deleteTestGrowerWithProduct(empty));
+      const day = await createOpenTestDay(admin.userId);
+      for (const product of [limited, zero, empty]) {
+        await pickLine(day.id, product.companyId, product.varietyId, 10);
+      }
+      const customer = await createTestCustomer(day.id);
+      const client = await signedInCustomer(customer.companyId);
+      cleanupFns.push(() => deleteTestTradingDay(day.id));
+      // Already on the order: still listed to no one.
+      await createTestOrderProductLine(day.id, customer.companyId, zero.varietyId, 2);
+      const h = helpersFor(day.id, customer.companyId);
+
+      for (const list of [await h.listed(client), await h.listed(admin.client, customer.companyId)]) {
+        expect(list).toContain(limited.varietyId);
+        expect(list).not.toContain(zero.varietyId);
+        expect(list).not.toContain(empty.varietyId);
+      }
+
+      // A customer ordering it anyway — an old screen, or the API — is refused,
+      // and the whole send with it.
+      const refused = await h.send(client, [[limited.varietyId, 1], [empty.varietyId, 1]]);
+      expect(refused.error?.code).toBe(CUSTOMER_ERROR_CODES.INVALID_INPUT);
+      expect(await h.saved(limited.varietyId)).toBeNull();
+
+      // The office's screens hide it, but the server doesn't block the office.
+      expect((await h.send(admin.client, [[empty.varietyId, 1]], customer.companyId)).error).toBeNull();
+      expect(await h.saved(empty.varietyId)).toBe("1.00");
+    }, 30000);
+
+    it("save_product (migration 0114): changing a product's limit from a number to 0 or empty deletes its order lines on the open day, with their arrangements; a closed day, an unchanged limit and other products keep theirs", async () => {
+      const p = await createTestGrowerWithProduct();
+      cleanupFns.push(() => deleteTestGrowerWithProduct(p));
+      const q = await createTestGrowerWithProduct();
+      cleanupFns.push(() => deleteTestGrowerWithProduct(q));
+      const r = await createTestGrowerWithProduct();
+      cleanupFns.push(() => deleteTestGrowerWithProduct(r));
+      const day = await createOpenTestDay(admin.userId);
+      const closedDay = await createTestTradingDay({ initiatedByUserId: admin.userId, tradeDate: "2001-01-02", phase: "closed" });
+      const pPick = await pickLine(day.id, p.companyId, p.varietyId, 10);
+      await pickLine(day.id, q.companyId, q.varietyId, 10);
+      await pickLine(day.id, r.companyId, r.varietyId, 10);
+      const [arrangement] = await db.insert(dailyArrangements).values({ tradingDayId: day.id }).returning();
+      const customer = await createTestCustomer(day.id);
+      cleanupFns.push(() => deleteTestTradingDay(closedDay.id));
+      cleanupFns.push(() => deleteTestTradingDay(day.id));
+      const pLine = await createTestOrderProductLine(day.id, customer.companyId, p.varietyId, 3);
+      await createTestOrderProductLine(day.id, customer.companyId, q.varietyId, 2);
+      await createTestOrderProductLine(day.id, customer.companyId, r.varietyId, 1);
+      await createTestOrderProductLine(closedDay.id, customer.companyId, p.varietyId, 4);
+      const record = await createTestArrangementRecord({
+        dailyArrangementId: arrangement!.id,
+        dailyPickProductId: (await getPickProductLine(pPick.id, p.varietyId))!.id,
+        dailyOrderProductId: pLine.id,
+        customerCompanyId: customer.companyId,
+        quantityPallets: 3,
+      });
+      const open = helpersFor(day.id, customer.companyId);
+      const closed = helpersFor(closedDay.id, customer.companyId);
+
+      // The board's price dialog sends the stored number back with every save.
+      expect((await saveLimit(q.varietyId, ORDERABLE_TEST_LIMIT)).error).toBeNull();
+      expect(await open.saved(q.varietyId)).toBe("2.00");
+
+      expect((await saveLimit(p.varietyId, 0)).error).toBeNull();
+      expect(await open.saved(p.varietyId)).toBeNull();
+      expect(await db.select().from(arrangementRecords).where(eq(arrangementRecords.id, record.id))).toEqual([]);
+      expect(await open.saved(q.varietyId)).toBe("2.00");
+      expect(await closed.saved(p.varietyId)).toBe("4.00");
+
+      // 0 → empty is no change: a line added since stays.
+      await createTestOrderProductLine(day.id, customer.companyId, p.varietyId, 1);
+      expect((await saveLimit(p.varietyId, null)).error).toBeNull();
+      expect(await open.saved(p.varietyId)).toBe("1.00");
+
+      // A number → empty deletes, like a number → 0.
+      expect((await saveLimit(r.varietyId, null)).error).toBeNull();
+      expect(await open.saved(r.varietyId)).toBeNull();
+    }, 30000);
+
+    it("save_product (migration 0114): a closed pick blocks it — the save is refused with P0010 and nothing changes; after the pick is reopened it goes through", async () => {
+      const p = await createTestGrowerWithProduct();
+      cleanupFns.push(() => deleteTestGrowerWithProduct(p));
+      const day = await createOpenTestDay(admin.userId);
+      const pick = await pickLine(day.id, p.companyId, p.varietyId, 10);
+      const [arrangement] = await db.insert(dailyArrangements).values({ tradingDayId: day.id }).returning();
+      const customer = await createTestCustomer(day.id);
+      cleanupFns.push(() => deleteTestTradingDay(day.id));
+      const line = await createTestOrderProductLine(day.id, customer.companyId, p.varietyId, 3);
+      const record = await createTestArrangementRecord({
+        dailyArrangementId: arrangement!.id,
+        dailyPickProductId: (await getPickProductLine(pick.id, p.varietyId))!.id,
+        dailyOrderProductId: line.id,
+        customerCompanyId: customer.companyId,
+        quantityPallets: 3,
+      });
+      await db.update(dailyPicks).set({ status: "closed" }).where(eq(dailyPicks.id, pick.id));
+      const h = helpersFor(day.id, customer.companyId);
+      const before = await storedProduct(p.varietyId);
+      const recordStillThere = async () =>
+        (await db.select().from(arrangementRecords).where(eq(arrangementRecords.id, record.id))).length === 1;
+
+      expect((await saveLimit(p.varietyId, 0)).error?.code).toBe("P0010");
+      expect(await storedProduct(p.varietyId)).toMatchObject({
+        numberOfOrdersPerCustomer: ORDERABLE_TEST_LIMIT,
+        version: before.version,
+      });
+      expect(await h.saved(p.varietyId)).toBe("3.00");
+      expect(await recordStillThere()).toBe(true);
+
+      // Reopened (the truck icon again): the same save goes through.
+      await db.update(dailyPicks).set({ status: "submitted" }).where(eq(dailyPicks.id, pick.id));
+      expect((await saveLimit(p.varietyId, 0)).error).toBeNull();
+      expect(await h.saved(p.varietyId)).toBeNull();
+      expect(await recordStillThere()).toBe(false);
+    }, 30000);
+  });
 
   it("save_customer (migration 0080): a customer added — or made active again — after the shop opens can order that day and gets one 'shop is open' message", async () => {
     const grower = await createTestGrowerWithProduct();

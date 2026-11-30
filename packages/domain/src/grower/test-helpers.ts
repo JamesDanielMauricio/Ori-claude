@@ -4,6 +4,8 @@ import { db } from "@ori/db";
 import { growerProducts, productFamilies, productVarieties } from "@ori/db/schema";
 import { and, eq } from "drizzle-orm";
 
+import { ORDERABLE_TEST_LIMIT } from "../lifecycle-engine/test-helpers";
+
 // Test-only fixtures for the grower module — mirrors
 // packages/domain/src/lifecycle-engine/test-helpers.ts (not part of the
 // package's public exports; see package.json). Company/profile/sign-in
@@ -28,7 +30,8 @@ export async function addGrowerProduct(companyId: string): Promise<TestProductVa
 
   const [variety] = await db
     .insert(productVarieties)
-    .values({ familyId: family.id, name: `זן בדיקה ${randomUUID()}` })
+    // Orderable, like every fixture product (ORDERABLE_TEST_LIMIT, migration 0114).
+    .values({ familyId: family.id, name: `זן בדיקה ${randomUUID()}`, numberOfOrdersPerCustomer: ORDERABLE_TEST_LIMIT })
     .returning();
   if (!variety) throw new Error("failed to create test product variety");
 
