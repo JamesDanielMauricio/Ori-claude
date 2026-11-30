@@ -445,8 +445,11 @@ export function ProductCatalogScreen({
         searchText={(row) => `${row.name} ${familyById.get(row.family_id)?.name ?? ""}`}
         editingId={tableEditingId}
         // The family form's flag while a family is the edit: it is what
-        // keeps Escape from backing out of a family save in flight.
-        savingEdit={editingFamilyId ? savingFamily : saving}
+        // keeps Escape from backing out of a family save in flight. While the
+        // order-limit warning is open the row counts as saving too, so
+        // Escape closes only the warning and the row keeps its edits — as
+        // ביטול does.
+        savingEdit={editingFamilyId ? savingFamily : saving || zeroLimitWarningOpen}
         dirtyEdit={dirty}
         onEdit={handleEditRow}
         onSaveEdit={handleSave}
