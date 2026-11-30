@@ -21,6 +21,7 @@ import {
   customerOrderState,
   matchesFilter,
   progressCount,
+  sortSentFirst,
   type CustomerOrderState,
   type StatusFilter,
 } from "@/lib/oversight-status";
@@ -100,8 +101,11 @@ export default function DistributorAsCustomerPage() {
     return map;
   }, [ordersForDayQuery.data]);
 
-  // Alphabetical once, here — both the single-column and two-column layouts
-  // (TwoColumnRowList) read off this same order.
+  // Sorted once, here: the customers who sent today's order first, then
+  // everyone else, each group alphabetical (James, 2026-11-30). Both the
+  // single-column and two-column layouts (TwoColumnRowList) read off this
+  // same order. It reads `orderByCustomerId`, so a live update that sends an
+  // order moves that customer to the top without a reload.
   const sortedCustomers = useMemo(() => {
     const rows = customersQuery.data ?? [];
     const needle = search.trim().toLocaleLowerCase("he");
@@ -111,7 +115,7 @@ export default function DistributorAsCustomerPage() {
         (!needle || row.name.toLocaleLowerCase("he").includes(needle)) &&
         matchesFilter(customerOrderState(orderByCustomerId.get(row.id) ?? null), filter),
     );
-    return [...filtered].sort((a, b) => a.name.localeCompare(b.name, "he"));
+    return sortSentFirst(filtered, (row) => orderByCustomerId.get(row.id)?.status === "submitted");
   }, [customersQuery.data, search, filter, orderByCustomerId]);
 
   // "X מתוך Y" over EVERY active customer, ignoring the search and the
@@ -294,7 +298,9 @@ export default function DistributorAsCustomerPage() {
           />
         )
       ) : (
-        <TwoColumnRowList rows={rows} />
+        // Read top to bottom: down the right column, then the left
+        // (James, 2026-11-30).
+        <TwoColumnRowList rows={rows} flow="down" />
       )}
 
       {/* The bell's spinner shows the send, and the result arrives as a toast. */}

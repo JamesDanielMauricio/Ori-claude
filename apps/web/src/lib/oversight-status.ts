@@ -43,6 +43,19 @@ export function progressCount<S extends string>(
   return { done: doneCount, total };
 }
 
+// הזמנות's order (James, 2026-11-30): the customers who sent today's order
+// first, then everyone else, each group alphabetical, so whoever has ordered
+// sits together at the top. Returns a new array; `rows` is left as it is.
+export function sortSentFirst<T extends { name: string }>(
+  rows: readonly T[],
+  isSent: (row: T) => boolean,
+): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, "he");
+  const sent = rows.filter((row) => isSent(row)).sort(byName);
+  const rest = rows.filter((row) => !isSent(row)).sort(byName);
+  return [...sent, ...rest];
+}
+
 export const GROWER_FILTER_OPTIONS: readonly SelectOption<StatusFilter<GrowerPickState>>[] = [
   { value: "all", label: "הכול" },
   { value: "draft", label: "טיוטה" },
