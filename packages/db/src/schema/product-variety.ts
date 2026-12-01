@@ -29,11 +29,12 @@ export const productVarieties = pgTable("product_varieties", {
   isSeasonalAvailable: boolean("is_seasonal_available").notNull().default(true),
   // The customer-facing order screen's per-line ceiling (migration 0042) —
   // the most pallets ANY one customer may put on a single order line for
-  // this variety, independent of stock. 0 or null (an empty box) means the
-  // product can't be ordered: it is listed to no one, and changing it to 0
-  // deletes its orders on the open day (migration 0114). The only
-  // per-customer limit — a separate cap for one customer was removed
-  // (migrations 0087, 0091). Its NUMBER never limits a backoffice
+  // this variety, independent of stock. 0 or null (an empty box) means no
+  // new orders (migration 0114): the product stays listed only to an order
+  // that already has it with pallets, whose customer may keep or lower that
+  // line but not raise it, and changing it to 0 deletes nothing (migration
+  // 0115). The only per-customer limit — a separate cap for one customer was
+  // removed (migrations 0087, 0091). Its NUMBER never limits a backoffice
   // on-behalf-of edit — see max_orderable_for_customer's own comment.
   numberOfOrdersPerCustomer: integer("number_of_orders_per_customer"),
   // The variety's own picture (migration 0094; Bubble "Image"): a link into
