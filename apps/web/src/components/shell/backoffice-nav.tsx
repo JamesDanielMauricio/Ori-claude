@@ -41,6 +41,12 @@ const OPERATIONAL_NAV: Array<{ href: string; label: string; icon: IconName }> = 
   // that one click above the screen where the mismatch actually shows up.
   { href: "/backoffice/distributor-grower", label: "מלאי מגדלים", icon: "leaf" },
   { href: "/backoffice/distributor-customer", label: "הזמנות", icon: "briefcase" },
+  // Read-only: the two screens above it set against each other — every
+  // product's stock beside what was ordered of it, most still to sell first.
+  // Right under them because it is what they add up to, and above "סידור"
+  // because it is checked through the morning, while orders are still coming
+  // in, long before anything is arranged.
+  { href: "/backoffice/stock-vs-orders", label: "מלאי מול הזמנות", icon: "columns" },
   // The same day, two ways round. "סידור" is the board — one grower's lot at
   // a time, worked down the customer list. "סידור לפי מוצרים" is the grid —
   // every product against every customer at once. Named for what each is

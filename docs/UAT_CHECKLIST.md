@@ -156,6 +156,11 @@ the distributor — this exercises the actual close-out sequence.
 - [ ] **Initiate Business Day** — every active grower with in-season products gets a blank pick
       line automatically; no customer-visible catalog yet.
 - [ ] **Open Shop** — customers see the catalog; growers can keep editing picks in parallel.
+- [ ] **Stock vs orders** (`/backoffice/stock-vs-orders`, "מלאי מול הזמנות") — one row per product
+      with stock or orders: stock (picked + leftover), ordered, and not ordered yet, the most not
+      ordered first; a product ordered beyond its stock shows a red negative number. The line on top
+      counts the products still waiting for orders. With the screen open, saving an order (on
+      "הזמנות" or as a customer) updates it without a reload.
 - [ ] **Close Shop** — customers can no longer submit/edit orders; growers can still revise picks
       (correcting counts, recording what's left).
 - [ ] **Arrangement workspace** (`/backoffice/arrangement`) — pooled supply and pooled demand by
