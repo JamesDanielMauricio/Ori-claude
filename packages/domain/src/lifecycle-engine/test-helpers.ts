@@ -26,10 +26,11 @@ import { and, eq } from "drizzle-orm";
 export { parkOpenTradingDay, restoreParkedTradingDay } from "./trading-day-slot";
 
 // The order limit (מקס' הזמנות ללקוח) a test product gets unless a test says
-// otherwise. Since migration 0114 a product whose limit is 0 or empty can't be
-// ordered and is listed to no one, so a fixture left empty would vanish from
-// every shop a test builds. 9999 is the most one order line can hold (0109),
-// so it never limits a test: the stock is what does, as before.
+// otherwise. Since migration 0114 a product whose limit is 0 or empty takes no
+// new orders and is listed only to an order that already has it with pallets
+// (0115), so a fixture left empty would vanish from every shop a test builds.
+// 9999 is the most one order line can hold (0109), so it never limits a test:
+// the stock is what does, as before.
 export const ORDERABLE_TEST_LIMIT = 9999;
 
 export interface TestGrowerWithProduct {

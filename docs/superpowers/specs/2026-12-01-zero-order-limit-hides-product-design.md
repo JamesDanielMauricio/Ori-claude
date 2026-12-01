@@ -2,6 +2,10 @@
 
 **Date:** 2026-12-01 · **Status:** approved by James (2026-12-01, "that works for me") · **Size:** small change — one migration (0114) + the Products screen
 
+**Changed the same day (0115):** at the client's request, existing orders are no longer deleted, and a 0 product
+stays listed to whoever already ordered it and on the arrangement. See
+[2026-12-01-zero-limit-keeps-existing-orders-design.md](2026-12-01-zero-limit-keeps-existing-orders-design.md).
+
 ## What James asked
 
 - A product whose מקס' הזמנות ללקוח (`number_of_orders_per_customer`) is 0 doesn't show in the shop.

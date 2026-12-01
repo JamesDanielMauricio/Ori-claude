@@ -330,15 +330,16 @@ export function buildVarietyColumns({
       // The customer order screen's dropdown (order-product-list.tsx) reads
       // this as its own ceiling — never applied to a backoffice
       // on-behalf-of edit, where staff may deliberately exceed it. 0 or
-      // empty means the product can't be ordered and is hidden from every
-      // order screen (migration 0114), so an empty box shows as 0.
+      // empty means no new orders (migration 0114): only a customer who
+      // already ordered the product still sees it (migration 0115), so an
+      // empty box shows as 0.
       render: (row) => row.number_of_orders_per_customer ?? 0,
       renderEdit: () => (
         <input
           type="number"
           step="1"
-          // 0 is allowed: it (or an empty box) takes the product out of
-          // ordering — see zeroLimitNeedsWarning for the save's warning.
+          // 0 is allowed: it (or an empty box) stops new orders, and saves
+          // straight away — it deletes nothing (migration 0115).
           min={0}
           placeholder="0"
           aria-label="כמות מקסימלית להזמנה ללקוח (Number of Orders per Customer)"

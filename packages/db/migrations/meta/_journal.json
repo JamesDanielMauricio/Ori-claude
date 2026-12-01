@@ -806,6 +806,13 @@
       "when": 1796062056506,
       "tag": "0114_zero-order-limit-hides-product",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796121182192,
+      "tag": "0115_zero-limit-keeps-existing-orders",
+      "breakpoints": true
     }
   ]
 }
