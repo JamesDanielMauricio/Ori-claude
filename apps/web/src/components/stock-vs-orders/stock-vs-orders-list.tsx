@@ -1,12 +1,20 @@
 import { formatPallets } from "@/components/arrangement/board-data";
 import { Card, StatusPill } from "@/components/ui/card";
+import { ProductThumbnail } from "@/components/ui/product-thumbnail";
 import { TableBody, TableHeader, TableRow } from "@/components/ui/table";
 
 import type { StockVsOrders } from "./stock-vs-orders-data";
 
 // The body of "מלאי מול הזמנות": one line on top saying how much is still
-// waiting for orders, then one row per product — its stock, what was
-// ordered, and what is not ordered yet.
+// waiting for orders, then the products grouped under their family — each
+// product's stock, what was ordered, and what is not ordered yet.
+//
+// Laid out like the catalog's table (reference-data/record-table.tsx): the
+// full width of the screen, a scroll area capped at 70% of the screen's
+// height, and the column titles pinned at its top while the rows scroll
+// under them (TableHeader is sticky; the cap is what gives it something to
+// stick within). Each family is a band with its picture and name, in the
+// same tint as the catalog's family bands.
 //
 // A plain table rather than the shared TableContainer: that one stops its
 // table from ever being narrower than its content (`min-w-max`), so on a
@@ -44,7 +52,21 @@ function gapClass(notOrdered: number): string {
 }
 
 const TH = "px-2 py-3 text-xs font-semibold tracking-[0.06em] text-ink-muted sm:px-4";
+// The three number columns keep one width from `sm` up, so a number changing
+// as orders come in never nudges the columns sideways. On a phone they size
+// to their numbers, which leaves the product names the most room.
+const NUMBER_COLUMN = "sm:w-24";
 const TD = "px-2 py-3 align-middle sm:px-4";
+// A product's name starts where its family's name starts in the band above
+// (the band's padding + the 2rem picture + its 0.625rem gap), so the products
+// read as the family's contents. On a phone, where every pixel of the name
+// column counts, only a small indent.
+const PRODUCT_CELL = "py-3 pe-2 ps-4 align-middle sm:pe-4 sm:ps-[3.625rem]";
+// The catalog's family band (record-table.tsx's GROUP_ROW_FILL and rules):
+// mixed from the ink colour rather than surface-muted, which does not flip
+// with the theme and would vanish in dark mode.
+const FAMILY_BAND =
+  "bg-[color-mix(in_oklab,var(--color-ink)_9%,var(--color-surface))] shadow-[inset_0_1px_0_var(--color-border-strong),inset_0_-1px_0_var(--color-border-strong)]";
 
 export function StockVsOrdersList({ data }: { data: StockVsOrders }) {
   return (
@@ -60,64 +82,81 @@ export function StockVsOrdersList({ data }: { data: StockVsOrders }) {
         </StatusPill>
       </div>
 
-      {/* Named, and each row headed by its product (the <th scope="row">
-          below), so a screen reader says which product a number belongs to. */}
-      <table aria-label="מלאי מול הזמנות" className="w-full border-collapse text-sm">
-        <TableHeader>
-          <tr>
-            <th scope="col" className={`${TH} text-start`}>
-              מוצר
-            </th>
-            <th scope="col" className={`${TH} text-center`}>
-              במלאי
-            </th>
-            <th scope="col" className={`${TH} text-center`}>
-              הוזמן
-            </th>
-            <th scope="col" className={`${TH} text-center`}>
-              טרם הוזמן
-            </th>
-          </tr>
-        </TableHeader>
-        <TableBody>
-          {data.rows.map((row) => (
-            <TableRow key={row.varietyId}>
-              {/* `wrap-anywhere`, not `break-words`: a table column is never
-                  narrower than its longest unbreakable word unless the word
-                  may break (overflow-wrap: anywhere), and a product name with
-                  one very long word would otherwise widen this column until
-                  the card cut off "טרם הוזמן" on a phone. */}
-              <th scope="row" className={`${TD} text-start font-normal`}>
-                <span className="block font-medium text-ink wrap-anywhere">{row.varietyName}</span>
-                {row.familyName && (
-                  <span className="mt-0.5 block text-xs text-ink-muted wrap-anywhere">
-                    {row.familyName}
-                  </span>
-                )}
+      <div className="max-h-[70dvh] overflow-auto">
+        {/* Named, each family a row group headed by its band, and each row
+            headed by its product, so a screen reader says which product — and
+            which family — a number belongs to. */}
+        <table aria-label="מלאי מול הזמנות" className="w-full border-collapse text-sm">
+          <TableHeader>
+            <tr>
+              <th scope="col" className={`${TH} text-start`}>
+                מוצר
               </th>
-              <td className={`${TD} text-center tabular-nums`}>
-                <span dir="ltr" className="text-ink">
-                  {formatPallets(row.stock)}
-                </span>
-              </td>
-              <td className={`${TD} text-center tabular-nums`}>
-                <span dir="ltr" className="text-ink">
-                  {formatPallets(row.ordered)}
-                </span>
-              </td>
-              <td className={`${TD} text-center tabular-nums`}>
-                <span
-                  dir="ltr"
-                  className={`text-base ${gapClass(row.notOrdered)}`}
-                  title={row.notOrdered < 0 ? "הוזמן יותר מהמלאי" : undefined}
+              <th scope="col" className={`${TH} ${NUMBER_COLUMN} text-center`}>
+                במלאי
+              </th>
+              <th scope="col" className={`${TH} ${NUMBER_COLUMN} text-center`}>
+                הוזמן
+              </th>
+              <th scope="col" className={`${TH} ${NUMBER_COLUMN} text-center`}>
+                טרם הוזמן
+              </th>
+            </tr>
+          </TableHeader>
+          {data.families.map((family) => (
+            <TableBody key={family.familyId}>
+              <tr className={FAMILY_BAND}>
+                <th
+                  scope="rowgroup"
+                  colSpan={4}
+                  className="px-2 py-2 text-start font-normal sm:px-4"
                 >
-                  {formatPallets(row.notOrdered)}
-                </span>
-              </td>
-            </TableRow>
+                  <span className="flex items-center gap-2.5">
+                    <ProductThumbnail imageUrl={family.imageUrl} size="sm" />
+                    <span className="text-[0.9375rem] font-semibold text-ink wrap-anywhere">
+                      {family.familyName}
+                    </span>
+                  </span>
+                </th>
+              </tr>
+              {family.rows.map((row) => (
+                <TableRow key={row.varietyId}>
+                  {/* `wrap-anywhere`, not `break-words`: a table column is
+                      never narrower than its longest unbreakable word unless
+                      the word may break (overflow-wrap: anywhere), and a
+                      product name with one very long word would otherwise
+                      widen this column until the card cut off "טרם הוזמן" on
+                      a phone. */}
+                  <th scope="row" className={`${PRODUCT_CELL} text-start font-normal`}>
+                    <span className="block font-medium text-ink wrap-anywhere">
+                      {row.varietyName}
+                    </span>
+                  </th>
+                  <td className={`${TD} text-center tabular-nums`}>
+                    <span dir="ltr" className="text-ink">
+                      {formatPallets(row.stock)}
+                    </span>
+                  </td>
+                  <td className={`${TD} text-center tabular-nums`}>
+                    <span dir="ltr" className="text-ink">
+                      {formatPallets(row.ordered)}
+                    </span>
+                  </td>
+                  <td className={`${TD} text-center tabular-nums`}>
+                    <span
+                      dir="ltr"
+                      className={`text-base ${gapClass(row.notOrdered)}`}
+                      title={row.notOrdered < 0 ? "הוזמן יותר מהמלאי" : undefined}
+                    >
+                      {formatPallets(row.notOrdered)}
+                    </span>
+                  </td>
+                </TableRow>
+              ))}
+            </TableBody>
           ))}
-        </TableBody>
-      </table>
+        </table>
+      </div>
     </Card>
   );
 }

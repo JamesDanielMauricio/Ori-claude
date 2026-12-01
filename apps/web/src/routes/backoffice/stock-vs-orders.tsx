@@ -88,7 +88,7 @@ export default function StockVsOrdersPage() {
     // ordered" about a day it simply has not read yet. Asked only once a day
     // is known: with no day the read never starts, so it is pending for good.
     body = <LoadingBody />;
-  } else if (!report || report.rows.length === 0) {
+  } else if (!report || report.families.length === 0) {
     body = (
       <Card>
         <EmptyState icon="columns" title="אין מלאי או הזמנות ביום המסחר הזה." />
@@ -99,7 +99,8 @@ export default function StockVsOrdersPage() {
   }
 
   return (
-    <div className="flex max-w-3xl flex-col">
+    // The full width of the screen, as the other list screens use it.
+    <div className="flex flex-col">
       <PageHeader
         title={TITLE}
         subtitle={SUBTITLE}

@@ -11,23 +11,37 @@ import { buildStockVsOrders } from "./stock-vs-orders-data";
 
 // The day's data exactly as the products grid's query returns it (see
 // arrangementQueries.matrix): picks with their lines, orders with theirs, a
-// variety embedded on every line.
+// variety embedded on every line, its family embedded on the variety.
 
-function variety(id: string, name: string, familyName: string, sizes: string | null = null) {
+interface Family {
+  id: string;
+  name: string;
+  image: string | null;
+}
+
+// Family ids deliberately run in the REVERSE of the families' alphabetical
+// order, so sorting by id can never pass for sorting by name.
+const avocadoFamily: Family = { id: "family-4", name: "אבוקדו", image: null };
+const lemonFamily: Family = { id: "family-3", name: "לימון", image: "https://img.test/lemon.jpg" };
+const mangoFamily: Family = { id: "family-2", name: "מנגו", image: "https://img.test/mango.jpg" };
+const tomatoFamily: Family = { id: "family-1", name: "עגבניות", image: null };
+const melonFamily: Family = { id: "family-0", name: "מלון", image: null };
+
+function variety(id: string, name: string, family: Family, sizes: string | null = null) {
   return {
     id,
     name,
     sizes,
-    family_id: `family-${familyName}`,
-    product_families: { name: familyName, image_url: null },
+    family_id: family.id,
+    product_families: { name: family.name, image_url: family.image },
   } satisfies BoardVarietyRow;
 }
 
-const mango = variety("v-mango", "קיט", "מנגו", "10-12");
-const cherry = variety("v-cherry", "שרי", "עגבניות");
-const lemon = variety("v-lemon", "לימון 100", "לימון");
-const galia = variety("v-galia", "גליה", "מלון");
-const avocado = variety("v-avocado", "האס", "אבוקדו", "18");
+const mango = variety("v-mango", "קיט", mangoFamily, "10-12");
+const cherry = variety("v-cherry", "שרי", tomatoFamily);
+const lemon = variety("v-lemon", "לימון 100", lemonFamily);
+const galia = variety("v-galia", "גליה", melonFamily);
+const avocado = variety("v-avocado", "האס", avocadoFamily, "18");
 
 // One grower's pick: [variety, pallets picked, leftover carried in]. `status`
 // is the pick's own: "draft" until the grower sends it, then "submitted", or
@@ -90,19 +104,25 @@ describe("buildStockVsOrders", () => {
       orders: [order("1", [[mango, 2]]), order("2", [[mango, 1.5]])],
     });
 
-    expect(result.rows).toEqual([
+    expect(result.families).toEqual([
       {
-        varietyId: "v-mango",
-        varietyName: "קיט 10-12",
+        familyId: "family-2",
         familyName: "מנגו",
-        stock: 7,
-        ordered: 3.5,
-        notOrdered: 3.5,
+        imageUrl: "https://img.test/mango.jpg",
+        rows: [
+          {
+            varietyId: "v-mango",
+            varietyName: "קיט 10-12",
+            stock: 7,
+            ordered: 3.5,
+            notOrdered: 3.5,
+          },
+        ],
       },
     ]);
   });
 
-  it("leaves out a product with no stock and no orders — the blank line every in-season product starts the day with", () => {
+  it("leaves out a product with no stock and no orders — the blank line every in-season product starts the day with — and a family left with nothing", () => {
     const result = buildStockVsOrders({
       picks: [
         pick("a", [
@@ -113,7 +133,9 @@ describe("buildStockVsOrders", () => {
       orders: [order("1", [[mango, 1]])],
     });
 
-    expect(result.rows.map((row) => row.varietyId)).toEqual(["v-mango"]);
+    expect(
+      result.families.map((family) => [family.familyName, family.rows.map((row) => row.varietyId)]),
+    ).toEqual([["מנגו", ["v-mango"]]]);
   });
 
   it("lists a product ordered beyond its stock with a negative gap, whether its pick line is blank or it has none at all", () => {
@@ -124,64 +146,71 @@ describe("buildStockVsOrders", () => {
       orders: [order("1", [[lemon, 2]]), order("2", [[galia, 3]])],
     });
 
-    expect(result.rows).toEqual([
+    expect(result.families).toEqual([
       {
-        varietyId: "v-lemon",
-        varietyName: "לימון 100",
+        familyId: "family-3",
         familyName: "לימון",
-        stock: 0,
-        ordered: 2,
-        notOrdered: -2,
+        imageUrl: "https://img.test/lemon.jpg",
+        rows: [
+          { varietyId: "v-lemon", varietyName: "לימון 100", stock: 0, ordered: 2, notOrdered: -2 },
+        ],
       },
       {
-        varietyId: "v-galia",
-        varietyName: "גליה",
+        familyId: "family-0",
         familyName: "מלון",
-        stock: 0,
-        ordered: 3,
-        notOrdered: -3,
+        imageUrl: null,
+        rows: [{ varietyId: "v-galia", varietyName: "גליה", stock: 0, ordered: 3, notOrdered: -3 }],
       },
     ]);
   });
 
-  it("puts the most pallets still not ordered first, and products with an equal gap in catalog order (family, then variety)", () => {
-    const austin = variety("v-mango-austin", "אוסטין", "מנגו");
+  it("lists the families in catalog (alphabetical) order, and inside each the most pallets still not ordered first, equal ones by name", () => {
+    const austin = variety("v-mango-austin", "אוסטין", mangoFamily);
+    const shelly = variety("v-mango-shelly", "שלי", mangoFamily);
     const result = buildStockVsOrders({
-      // Listed so that neither the order the lines arrive in nor the ids
-      // happen to match catalog order: cherry comes first and "v-cherry"
-      // sorts before "v-mango", and "v-mango" before "v-mango-austin".
+      // Arrival order (tomato, mango, lemon, avocado) and family ids (see
+      // above) both disagree with alphabetical order; inside מנגו, "v-mango"
+      // sorts before "v-mango-austin" although "אוסטין" comes before "קיט".
       picks: [
         pick("a", [
           [cherry, 4],
           [mango, 4],
           [austin, 3],
+          [shelly, 6],
           [lemon, 7],
-          [galia, 1],
           [avocado, 3],
         ]),
       ],
       orders: [
         order("1", [
-          [cherry, 2],
+          [cherry, 3],
           [mango, 2],
           [austin, 1],
-          [lemon, 2],
-          [galia, 2],
+          [shelly, 1],
+          [lemon, 3],
           [avocado, 3],
         ]),
       ],
     });
 
-    // Gaps: lemon 5; austin, mango and cherry 2; avocado 0; galia -1. Of the
-    // three at 2, the family מנגו sorts before עגבניות, and inside מנגו
-    // "אוסטין" before "קיט 10-12".
-    expect(result.rows.map((row) => [row.varietyId, row.notOrdered])).toEqual([
-      ["v-lemon", 5],
-      ["v-mango-austin", 2],
-      ["v-mango", 2],
-      ["v-cherry", 2],
-      ["v-avocado", 0],
-      ["v-galia", -1],
+    // Gaps: cherry 1; mango 2, austin 2, shelly 5; lemon 4; avocado 0.
+    expect(
+      result.families.map((family) => [
+        family.familyName,
+        family.rows.map((row) => [row.varietyId, row.notOrdered]),
+      ]),
+    ).toEqual([
+      ["אבוקדו", [["v-avocado", 0]]],
+      ["לימון", [["v-lemon", 4]]],
+      [
+        "מנגו",
+        [
+          ["v-mango-shelly", 5],
+          ["v-mango-austin", 2],
+          ["v-mango", 2],
+        ],
+      ],
+      ["עגבניות", [["v-cherry", 1]]],
     ]);
   });
 
@@ -218,7 +247,9 @@ describe("buildStockVsOrders", () => {
       orders: [order("1", [[mango, 2.3]]), order("2", [[mango, 0.4]]), order("3", [[mango, 0.3]])],
     });
 
-    expect(result.rows.map((row) => [row.ordered, row.notOrdered])).toEqual([[3, 0]]);
+    expect(
+      result.families.flatMap((family) => family.rows.map((row) => [row.ordered, row.notOrdered])),
+    ).toEqual([[3, 0]]);
     expect(result.lackingProducts).toBe(0);
     expect(result.lackingPallets).toBe(0);
   });

@@ -11,31 +11,30 @@ function classOf(html: string, text: string): string[] {
   return (span.match(/class="([^"]*)"/)?.[1] ?? "").split(" ");
 }
 
+// Not in alphabetical order on purpose: the list shows what it is given.
 const data: StockVsOrders = {
-  rows: [
+  families: [
     {
-      varietyId: "v-mango",
-      varietyName: "קיט 10-12",
+      familyId: "family-mango",
       familyName: "מנגו",
-      stock: 8,
-      ordered: 2,
-      notOrdered: 6,
+      imageUrl: "https://img.test/mango.jpg",
+      rows: [
+        { varietyId: "v-mango", varietyName: "קיט 10-12", stock: 8, ordered: 2, notOrdered: 6 },
+      ],
     },
     {
-      varietyId: "v-lemon",
-      varietyName: "לימון 100",
+      familyId: "family-lemon",
       familyName: "לימון",
-      stock: 4,
-      ordered: 4,
-      notOrdered: 0,
+      imageUrl: null,
+      rows: [
+        { varietyId: "v-lemon", varietyName: "לימון 100", stock: 4, ordered: 4, notOrdered: 0 },
+      ],
     },
     {
-      varietyId: "v-galia",
-      varietyName: "גליה",
+      familyId: "family-melon",
       familyName: "מלון",
-      stock: 3,
-      ordered: 5,
-      notOrdered: -2,
+      imageUrl: null,
+      rows: [{ varietyId: "v-galia", varietyName: "גליה", stock: 3, ordered: 5, notOrdered: -2 }],
     },
   ],
   lackingProducts: 1,
@@ -58,12 +57,24 @@ describe("StockVsOrdersList", () => {
     expect(html).toContain("<span>מוצר אחד עם מלאי שטרם הוזמן · 6 משטחים</span>");
   });
 
-  it("shows the rows in the order it is given — the most pallets still to sell first is decided upstream", () => {
+  it("shows each family's band followed by its products, in the order it is given", () => {
     const html = renderToStaticMarkup(<StockVsOrdersList data={data} />);
 
-    const positions = ["קיט 10-12", "לימון 100", "גליה"].map((name) => html.indexOf(`>${name}<`));
+    const positions = ["מנגו", "קיט 10-12", "לימון", "לימון 100", "מלון", "גליה"].map((text) =>
+      html.indexOf(`>${text}<`),
+    );
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
+  it("leads each family's band with the family's picture", () => {
+    const html = renderToStaticMarkup(<StockVsOrdersList data={data} />);
+
+    const picture = html.indexOf('src="https://img.test/mango.jpg"');
+    expect(picture).toBeGreaterThanOrEqual(0);
+    // In the מנגו band, before the family's name.
+    expect(picture).toBeLessThan(html.indexOf(">מנגו<"));
+    expect(picture).toBeGreaterThan(html.indexOf("</thead>"));
   });
 });
 
