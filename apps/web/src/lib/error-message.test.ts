@@ -256,8 +256,8 @@ describe("errorMessage", () => {
     expect(errorMessage(other)).toBe(other.message);
   });
 
-  // Setting a product's order limit to 0 deletes the open day's orders; when
-  // one of them is arranged from a closed pick, 0089 refuses the save (0114).
+  // 0089 refuses adding, re-sizing or removing an arrangement of a grower's
+  // closed pick (the truck icon); its message is already Hebrew.
   it("shows the closed-pick refusal (P0010) in its own Hebrew", () => {
     const closedPick = "הליקוט של המגדל סגור (סמל המשאית). כדי לשנות את הסידור שלו, פתחו את הליקוט מחדש.";
     expect(errorMessage({ code: "P0010", message: closedPick })).toBe(closedPick);
