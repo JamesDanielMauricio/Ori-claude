@@ -183,16 +183,6 @@ export function blankFamily(): ProductFamily {
   return { id: NEW_FAMILY_ID, name: "", category: null, image_url: null };
 }
 
-// Whether saving this form must first warn that it deletes orders: a stored
-// product's order limit goes from above 0 to 0 or empty while a day is open
-// (migration 0114 then deletes its orders on that day). Exactly when the save
-// deletes something, and never otherwise: no open day, a limit already 0 or
-// empty, or a new product (nothing can have been ordered) delete nothing.
-export function zeroLimitNeedsWarning(saved: ProductVariety | null, form: FormState, dayOpen: boolean): boolean {
-  if (!dayOpen || !saved) return false;
-  return (saved.number_of_orders_per_customer ?? 0) > 0 && Number(form.numberOfOrdersPerCustomer || "0") === 0;
-}
-
 // The three price boxes as numbers, an empty box as null — what a save
 // validates against the price type (saveProductInputSchema).
 export function formPrices(form: FormState): Prices {
