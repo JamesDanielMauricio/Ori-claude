@@ -1735,6 +1735,7 @@ describe("customer ordering module", () => {
       // …but not raise it, and the whole send is refused with it.
       const raised = await mine.send(ordererClient, [[zero.varietyId, 3], [limited.varietyId, 2]]);
       expect(raised.error?.code).toBe(CUSTOMER_ERROR_CODES.INVALID_INPUT);
+      expect(raised.error?.message).toMatch(/exceeds the 0 pallet limit/);
       expect(await mine.saved(zero.varietyId)).toBe("1.00");
       expect(await mine.saved(limited.varietyId)).toBe("1.00");
 
@@ -1742,6 +1743,7 @@ describe("customer ordering module", () => {
       // through the API — and the whole send is refused with it.
       const refused = await theirs.send(otherClient, [[limited.varietyId, 1], [empty.varietyId, 1]]);
       expect(refused.error?.code).toBe(CUSTOMER_ERROR_CODES.INVALID_INPUT);
+      expect(refused.error?.message).toMatch(/exceeds the 0 pallet limit/);
       expect(await theirs.saved(limited.varietyId)).toBeNull();
 
       // The server doesn't limit the office, and a line it adds counts as ordered.
@@ -1779,6 +1781,7 @@ describe("customer ordering module", () => {
       expect((await saveLimit(p.varietyId, 0)).error).toBeNull();
       expect((await saveLimit(r.varietyId, null)).error).toBeNull();
       expect(await storedProduct(p.varietyId)).toMatchObject({ numberOfOrdersPerCustomer: 0 });
+      expect(await storedProduct(r.varietyId)).toMatchObject({ numberOfOrdersPerCustomer: null });
       expect(await h.saved(p.varietyId)).toBe("3.00");
       expect(await h.saved(r.varietyId)).toBe("1.00");
       expect(await db.select().from(arrangementRecords).where(eq(arrangementRecords.id, record.id))).toHaveLength(1);

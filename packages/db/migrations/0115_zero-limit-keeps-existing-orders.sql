@@ -4,7 +4,7 @@
 -- the client: when the office changes a product's number to 0, "those who
 -- already made an order can still see the products and should not be hidden on
 -- the arrangement". The rest of 0114 stays: empty still counts as 0, the box
--- takes 0, and no one else can order such a product.
+-- takes 0, and no other customer can order such a product.
 --
 -- What changes:
 --   1. get_orderable_catalog_for_customer (0114's) lists a product whose number
