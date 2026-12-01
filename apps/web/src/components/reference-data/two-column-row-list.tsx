@@ -20,23 +20,50 @@ import { useWide } from "@/lib/use-wide";
 // visible. Deciding once, in JS, and rendering only the layout that's
 // actually showing avoids both.
 //
-// The two-column split alternates by index off the caller's own (already
-// alphabetical) order, rather than taking the first/second HALF of the
-// list. That keeps two properties a plain top-half/bottom-half split loses:
-// scanning down EITHER column alone still reads alphabetically (not "A–M"
-// vs "N–Z"), and — the more load-bearing reason — every row in a column
-// stacks independently of the other column's heights. A CSS grid with both
-// columns as literal grid cells would pair row N of column A with row N of
-// column B on one grid row; expanding a company's family panel would then
-// stretch that whole grid row, leaving a large gap beside whatever
-// unrelated row happens to share it. Two independent lists have no such
-// pairing, and unlike native CSS multi-column (`columns: 2`), membership is
-// fixed rather than rebalanced across columns every time a row's height
-// changes — the last thing an expanding accordion needs is its neighbours
-// hopping to the other column mid-interaction.
+// Two ways to fill the two columns, chosen by the caller (`flow`), both off
+// the caller's own order:
+//
+// "across" (the default) alternates by index: row 1 right, row 2 left, row 3
+// right… Scanning down either column alone still reads in order, and a row
+// keeps its column for as long as the list stays the same.
+//
+// "down" (הזמנות, James 2026-11-30) puts the first half of the list, rounded
+// up, down the right column and the rest down the left, so the whole list
+// reads top to bottom. The cost: when the list changes (a search, a filter, a
+// customer whose order moves them to the top) rows near the middle change
+// column.
+//
+// Either way the columns are two independent lists, so every row stacks
+// independently of the other column's heights. A CSS grid with both columns
+// as literal grid cells would pair row N of column A with row N of column B
+// on one grid row; expanding a company's family panel would then stretch
+// that whole grid row, leaving a large gap beside whatever unrelated row
+// happens to share it. Native CSS multi-column (`columns: 2`) is out too: it
+// rebalances across columns every time a row's height changes, and the last
+// thing an expanding accordion needs is its neighbours hopping to the other
+// column mid-interaction.
 const WIDE_QUERY = "(min-width: 1024px)"; // Tailwind's `lg` breakpoint.
 
-export function TwoColumnRowList({ rows }: { rows: ReactElement[] }) {
+export type ColumnFlow = "across" | "down";
+
+export function splitIntoColumns<T>(rows: readonly T[], flow: ColumnFlow): [T[], T[]] {
+  if (flow === "down") {
+    const half = Math.ceil(rows.length / 2);
+    return [rows.slice(0, half), rows.slice(half)];
+  }
+  const first: T[] = [];
+  const second: T[] = [];
+  rows.forEach((row, index) => (index % 2 === 0 ? first : second).push(row));
+  return [first, second];
+}
+
+export function TwoColumnRowList({
+  rows,
+  flow = "across",
+}: {
+  rows: ReactElement[];
+  flow?: ColumnFlow;
+}) {
   const wide = useWide(WIDE_QUERY);
 
   const listClass =
@@ -46,9 +73,7 @@ export function TwoColumnRowList({ rows }: { rows: ReactElement[] }) {
     return <ul className={listClass}>{rows}</ul>;
   }
 
-  const columnA: ReactElement[] = [];
-  const columnB: ReactElement[] = [];
-  rows.forEach((row, index) => (index % 2 === 0 ? columnA : columnB).push(row));
+  const [columnA, columnB] = splitIntoColumns(rows, flow);
 
   return (
     <div className="grid gap-5 lg:grid-cols-2 lg:items-start">

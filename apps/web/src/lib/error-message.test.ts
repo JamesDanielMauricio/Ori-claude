@@ -73,9 +73,11 @@ describe("errorMessage", () => {
     expect(
       errorMessage(thrownBy(() => saveProductInputSchema.parse({ ...validProduct, noOverbooking: -2 }))),
     ).toBe("המספר שהוזן קטן מדי.");
+    // An order limit of 0 is allowed since migration 0114 (the product can't
+    // be ordered); below 0 is still refused.
     expect(
       errorMessage(
-        thrownBy(() => saveProductInputSchema.parse({ ...validProduct, numberOfOrdersPerCustomer: 0 })),
+        thrownBy(() => saveProductInputSchema.parse({ ...validProduct, numberOfOrdersPerCustomer: -1 })),
       ),
     ).toBe("המספר שהוזן קטן מדי.");
     expect(
@@ -196,6 +198,17 @@ describe("errorMessage", () => {
     expect(errorMessage(overLimit("0.00"))).toBe("המלאי השתנה בינתיים, ואחד המוצרים אזל. תקנו את הכמות ושלחו שוב.");
   });
 
+  // submit_order's refusal of a send whose screen missed a change (migration
+  // 0111, workbook Task 09): someone else changed the order after the screen
+  // read it. The order screen reads it again, keeping what was typed.
+  it("explains an order refused because it changed since the screen read it, and only that refusal", () => {
+    expect(errorMessage({ code: "P0006", message: "CONFLICT: the order changed since this screen read it" })).toBe(
+      "מישהו אחר עדכן את ההזמנה בינתיים, ולכן היא לא נשלחה. המסך עודכן, ומה שהקלדתם נשאר בו — בדקו ושלחו שוב.",
+    );
+    const other = "CONFLICT: something else changed";
+    expect(errorMessage({ code: "P0006", message: other })).toBe(other);
+  });
+
   it("maps the reminder refusal for an order the customer already sent, and only that one", () => {
     expect(
       errorMessage({
@@ -241,6 +254,13 @@ describe("errorMessage", () => {
     // Any other rule keeps its own words.
     const other = refusal("some_other_rule");
     expect(errorMessage(other)).toBe(other.message);
+  });
+
+  // Setting a product's order limit to 0 deletes the open day's orders; when
+  // one of them is arranged from a closed pick, 0089 refuses the save (0114).
+  it("shows the closed-pick refusal (P0010) in its own Hebrew", () => {
+    const closedPick = "הליקוט של המגדל סגור (סמל המשאית). כדי לשנות את הסידור שלו, פתחו את הליקוט מחדש.";
+    expect(errorMessage({ code: "P0010", message: closedPick })).toBe(closedPick);
   });
 });
 

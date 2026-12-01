@@ -39,10 +39,17 @@ export interface FamilyGroupedRow {
 export const FamilyGroupedLines = memo(function FamilyGroupedLines({
   families,
   emptyLabel,
+  largeQuantities = false,
 }: {
   families: FamilyGroupedRow[];
   /** Shown when the pick/order exists but has no lines at all yet. */
   emptyLabel: string;
+  /**
+   * הזמנות (James, 2026-11-30): quantities at 16px, bold, in the darker
+   * `quantity` green; a zero stays grey at the same size. Off, they stay the
+   * small accent-green numbers מלאי מגדלים shows.
+   */
+  largeQuantities?: boolean;
 }) {
   if (families.length === 0) {
     return <p className="px-4 py-3 text-xs text-ink-muted">{emptyLabel}</p>;
@@ -51,13 +58,19 @@ export const FamilyGroupedLines = memo(function FamilyGroupedLines({
   return (
     <div className="grid gap-2.5 sm:grid-cols-2">
       {families.map((family) => (
-        <FamilyBlock key={family.familyId} family={family} />
+        <FamilyBlock key={family.familyId} family={family} largeQuantities={largeQuantities} />
       ))}
     </div>
   );
 });
 
-function FamilyBlock({ family }: { family: FamilyGroupedRow }) {
+function FamilyBlock({
+  family,
+  largeQuantities,
+}: {
+  family: FamilyGroupedRow;
+  largeQuantities: boolean;
+}) {
   return (
     <div className="overflow-hidden rounded-lg bg-surface shadow-card ring-1 ring-inset ring-border/70">
       <div className="flex items-center gap-2.5 px-3 py-2.5">
@@ -78,8 +91,12 @@ function FamilyBlock({ family }: { family: FamilyGroupedRow }) {
               </span>
               <span className="flex shrink-0 items-baseline gap-2">
                 <span
-                  className={`text-xs font-semibold tabular-nums ${
-                    line.hasQuantity ? "text-accent" : "text-ink-subtle"
+                  className={`${largeQuantities ? "text-base font-bold" : "text-xs font-semibold"} tabular-nums ${
+                    line.hasQuantity
+                      ? largeQuantities
+                        ? "text-quantity"
+                        : "text-accent"
+                      : "text-ink-subtle"
                   }`}
                   dir="ltr"
                 >

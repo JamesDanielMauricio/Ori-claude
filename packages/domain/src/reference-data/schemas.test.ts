@@ -250,3 +250,35 @@ describe("save_product: the overbooking allowance", () => {
     expect(accepts(-2)).toBe(false);
   });
 });
+
+// The order limit (מקס' הזמנות ללקוח, migration 0114): 0 or empty means the
+// product can't be ordered, so 0 must be savable — until now it was refused.
+describe("save_product args: the order limit (migration 0114)", () => {
+  const product = {
+    id: null,
+    familyId: "00000000-0000-4000-8000-000000000201",
+    name: "קוונדיש",
+    sizes: null,
+    packType: null,
+    price: null,
+    priceRangeFrom: null,
+    priceRangeTo: null,
+    priceType: null,
+    noOverbooking: 0,
+    highlightPriceFluctuations: false,
+    isSeasonalAvailable: true,
+    numberOfOrdersPerCustomer: null,
+    expectedVersion: null,
+  };
+  const parse = (extra: Record<string, unknown>) => saveProductInputSchema.safeParse({ ...product, ...extra });
+  const argsFor = (extra: Record<string, unknown>) =>
+    toSaveProductRpcArgs(saveProductInputSchema.parse({ ...product, ...extra }));
+
+  it("accepts 0 and empty, refuses a negative or fractional limit", () => {
+    expect(parse({ numberOfOrdersPerCustomer: 0 }).success).toBe(true);
+    expect(parse({ numberOfOrdersPerCustomer: null }).success).toBe(true);
+    expect(parse({ numberOfOrdersPerCustomer: -1 }).success).toBe(false);
+    expect(parse({ numberOfOrdersPerCustomer: 1.5 }).success).toBe(false);
+    expect(argsFor({ numberOfOrdersPerCustomer: 0 }).p_number_of_orders_per_customer).toBe(0);
+  });
+});

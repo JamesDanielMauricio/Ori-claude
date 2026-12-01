@@ -91,6 +91,10 @@
   /* Accent text on this tint (pills, active rows) holds 4.9:1. */
   --color-accent-soft: #e9f6ef;
   --color-accent-ink: #ffffff;
+  /* Quantities in an opened הזמנות row (James, 2026-11-30): one step darker
+     than `accent` so the numbers read at a glance — 7.7:1 on surface. The
+     dark theme keeps plain accent there (see its block). */
+  --color-quantity: #065f46;
 
   /* Marked — a data cell the user is meant to act on. Currently just the
      arrangement grid, where a yellow cell means "this customer ordered this
@@ -295,6 +299,8 @@
   --color-accent-bright: #10b981;
   --color-accent-soft: #112a20;
   --color-accent-ink: #04130c;
+  /* Quantities: the same as accent, so dark mode looks as it did. */
+  --color-quantity: #10b981;
 
   /* Marked: a dark olive wash with light ink on it (8.9:1). It sits 1.41:1
      from a card — further than paper's 1.20:1, because colour reads weaker

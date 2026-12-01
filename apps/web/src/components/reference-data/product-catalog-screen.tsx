@@ -13,8 +13,9 @@ import { useToast } from "@/components/ui/toast";
 import { hasChanges } from "@/lib/has-changes";
 import { PRODUCE_CATEGORY_LABEL } from "@/lib/produce-categories";
 import type { ProductFamily, ProductVariety } from "@/lib/queries/reference-data";
+import { useOpenTradingDay } from "@/lib/trading-day-view";
 
-import { DeleteFamilyDialog, DeleteVarietyDialog } from "./product-catalog/catalog-dialogs";
+import { DeleteFamilyDialog, DeleteVarietyDialog, ZeroLimitWarningDialog } from "./product-catalog/catalog-dialogs";
 import {
   NEW_FAMILY_ID,
   NEW_ROW_ID,
@@ -24,6 +25,7 @@ import {
   blankRow,
   toFamilyForm,
   toFormState,
+  zeroLimitNeedsWarning,
   type FamilyFormState,
   type FormState,
 } from "./product-catalog/catalog-form";
@@ -107,6 +109,10 @@ export function ProductCatalogScreen({
   // The rows themselves, not their ids: each optimistic delete takes its row
   // out of the cache while the dialog is still naming it.
   const [deleteTarget, setDeleteTarget] = useState<ProductVariety | null>(null);
+  // A save that sets an order limit to 0 while a day is open deletes that
+  // day's orders for the product (migration 0114), so it asks first.
+  const openDayQuery = useOpenTradingDay();
+  const [zeroLimitWarningOpen, setZeroLimitWarningOpen] = useState(false);
 
   // The catalog's second editable level. Families are their own record with
   // their own form and their own save, deliberately kept apart from the
@@ -279,9 +285,17 @@ export function ProductCatalogScreen({
   // A picked picture is a change too, though the form holds no file.
   const dirty = hasChanges(form, baselineForm) || varietyPhoto.pendingPhotoFile !== null;
 
-  function handleSave() {
+  function save() {
     setSaving(true);
     saveMutation.mutate(undefined, { onSettled: () => setSaving(false) });
+  }
+
+  function handleSave() {
+    if (zeroLimitNeedsWarning(selected, form, openDayQuery.data != null)) {
+      setZeroLimitWarningOpen(true);
+      return;
+    }
+    save();
   }
 
   // The table's columns — the read and edit cell of every field (see
@@ -431,8 +445,11 @@ export function ProductCatalogScreen({
         searchText={(row) => `${row.name} ${familyById.get(row.family_id)?.name ?? ""}`}
         editingId={tableEditingId}
         // The family form's flag while a family is the edit: it is what
-        // keeps Escape from backing out of a family save in flight.
-        savingEdit={editingFamilyId ? savingFamily : saving}
+        // keeps Escape from backing out of a family save in flight. While the
+        // order-limit warning is open the row counts as saving too, so
+        // Escape closes only the warning and the row keeps its edits — as
+        // ביטול does.
+        savingEdit={editingFamilyId ? savingFamily : saving || zeroLimitWarningOpen}
         dirtyEdit={dirty}
         onEdit={handleEditRow}
         onSaveEdit={handleSave}
@@ -508,6 +525,16 @@ export function ProductCatalogScreen({
         pending={deleteMutation.isPending}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => deleteMutation.mutate()}
+      />
+
+      <ZeroLimitWarningDialog
+        open={zeroLimitWarningOpen}
+        pending={saving}
+        onClose={() => setZeroLimitWarningOpen(false)}
+        onConfirm={() => {
+          setZeroLimitWarningOpen(false);
+          save();
+        }}
       />
 
       <DeleteFamilyDialog

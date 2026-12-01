@@ -12,6 +12,12 @@ import { useToast } from "@/components/ui/toast";
 // what fills `children` when expanded, and what the edit pencil opens,
 // differs. "בשם מגדל" adds a fourth action, the picking upload (`onUpload`);
 // without it the row is exactly the three-action row "בשם לקוח" shows.
+//
+// `sent` (הזמנות only, James 2026-11-30) makes a sent order stand out beyond
+// its green name: a light green row, a green edge on the right, and a tick
+// before the name. It is its own prop rather than another tone because on a
+// closed day every name turns green while only the customers who actually
+// sent keep this look. Without it the row renders exactly as before.
 const TONE_TEXT = {
   // The warmest color, reserved for whichever state each screen considers
   // most in need of the distributor's attention right now. Meaning is
@@ -40,10 +46,13 @@ export function ExpandableEntityRow({
   onUpload,
   uploadLabel,
   uploadDisabledReason,
+  sent = false,
   children,
 }: {
   name: string;
   tone: keyof typeof TONE_TEXT;
+  /** The order was sent: light green row, green right edge, tick before the name. */
+  sent?: boolean;
   /** Short status line under the name once expanded — submitted time, etc. */
   caption?: string | null;
   expanded: boolean;
@@ -66,7 +75,11 @@ export function ExpandableEntityRow({
     <li className="border-b border-border last:border-b-0">
       <div
         className={`flex items-center gap-2 py-2 ps-1 pe-3 transition-colors duration-150 ${
-          expanded ? "bg-accent-soft/30" : "hover:bg-surface-muted"
+          sent
+            ? "bg-accent-soft shadow-[inset_-4px_0_0_var(--color-accent)]"
+            : expanded
+              ? "bg-accent-soft/30"
+              : "hover:bg-surface-muted"
         }`}
       >
         {/* Edit — opens the same full editor the grower/customer's own
@@ -143,9 +156,26 @@ export function ExpandableEntityRow({
           className="group flex min-w-0 flex-1 items-center justify-between gap-2 py-1 text-start"
         >
           <span className="min-w-0">
-            <span className={`block truncate text-sm font-semibold ${TONE_TEXT[tone]}`}>
-              {name}
-            </span>
+            {sent ? (
+              // The tick is decorative (the caption already says "נשלח ב-…"),
+              // never shrinks, and leaves the name itself to truncate.
+              <span
+                className={`flex min-w-0 items-center gap-1.5 text-sm font-semibold ${TONE_TEXT[tone]}`}
+              >
+                <span
+                  aria-hidden
+                  data-sent-tick
+                  className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"
+                >
+                  <Icon name="check" className="h-3 w-3" />
+                </span>
+                <span className="truncate">{name}</span>
+              </span>
+            ) : (
+              <span className={`block truncate text-sm font-semibold ${TONE_TEXT[tone]}`}>
+                {name}
+              </span>
+            )}
             {caption && (
               <span className="block truncate text-xs text-ink-subtle">{caption}</span>
             )}

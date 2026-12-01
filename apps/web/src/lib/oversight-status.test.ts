@@ -7,7 +7,36 @@ import {
   growerPickState,
   matchesFilter,
   progressCount,
+  sortSentFirst,
 } from "./oversight-status";
+
+describe("sortSentFirst", () => {
+  const rows = [{ name: "גן הירק" }, { name: "ויטמין מרקט" }, { name: "אחים כהן" }, { name: "בסטת הכרמל" }];
+  const sent = new Set(["ויטמין מרקט", "בסטת הכרמל"]);
+  const names = (list: { name: string }[]) => list.map((row) => row.name);
+
+  it("puts sent rows first, each group alphabetical", () => {
+    expect(names(sortSentFirst(rows, (row) => sent.has(row.name)))).toEqual([
+      "בסטת הכרמל",
+      "ויטמין מרקט",
+      "אחים כהן",
+      "גן הירק",
+    ]);
+  });
+
+  it("is plain alphabetical when nobody or everybody has sent", () => {
+    const abc = ["אחים כהן", "בסטת הכרמל", "גן הירק", "ויטמין מרקט"];
+    expect(names(sortSentFirst(rows, () => false))).toEqual(abc);
+    expect(names(sortSentFirst(rows, () => true))).toEqual(abc);
+  });
+
+  it("leaves its input alone and handles an empty list", () => {
+    const before = names(rows);
+    sortSentFirst(rows, (row) => sent.has(row.name));
+    expect(names(rows)).toEqual(before);
+    expect(sortSentFirst([], () => true)).toEqual([]);
+  });
+});
 
 describe("growerPickState", () => {
   it("maps every pick status and the missing pick", () => {
