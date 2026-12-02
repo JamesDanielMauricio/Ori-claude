@@ -168,10 +168,6 @@ the distributor — this exercises the actual close-out sequence.
       without a reload.
 - [ ] **Close Shop** — customers can no longer submit/edit orders; growers can still revise picks
       (correcting counts, recording what's left).
-- [ ] **Popup pictures** — the פתיחת חנות, סגירת חנות and סגירת יום עסקים popups (the last one also
-      when it deletes a day whose shop never opened) each show the old system's picture, centred
-      above their text, in light and dark mode; the start-day popup has none, as in the old system.
-      On a phone held sideways the picture is hidden and the buttons stay in view.
 - [ ] **Arrangement workspace** (`/backoffice/arrangement`) — pooled supply and pooled demand by
       variety are both visible and correct; a variety where demand exceeds supply is visually
       flagged. An expanded grower card lists only the products that grower has picking for
