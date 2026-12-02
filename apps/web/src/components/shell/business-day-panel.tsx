@@ -11,6 +11,9 @@ import { parseIsoDate, todayIsoDate } from "@ori/shared/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReducer, useState } from "react";
 
+import closeDayPicture from "@/assets/popups/close-day.svg";
+import closeShopPicture from "@/assets/popups/close-shop.svg";
+import openShopPicture from "@/assets/popups/open-shop.svg";
 import { checkboxClassName } from "@/components/reference-data/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -461,6 +464,7 @@ export function BusinessDayPanel() {
         title="סגירת חנות"
       >
         <ConfirmBody
+          picture={closeShopPicture}
           text="לקוחות לא יוכלו יותר לשלוח או לעדכן הזמנות להיום. מגדלים עדיין יכולים לעדכן ליקוטים עד סגירת הסידור."
           confirmLabel="סגור חנות"
           busy={closeShopMutation.isPending}
@@ -475,6 +479,7 @@ export function BusinessDayPanel() {
         title="סגירת יום עסקים"
       >
         <ConfirmBody
+          picture={closeDayPicture}
           text="הסידור ייסגר סופית, כל רשימות הקטיף להיום ייסגרו, והיום יסתיים. לא ניתן לבטל פעולה זו."
           confirmLabel="סגור יום עסקים"
           busy={closeDayMutation.isPending}
@@ -483,7 +488,7 @@ export function BusinessDayPanel() {
         />
       </Dialog>
 
-      {/* Same title and button as the normal close — it is the same
+      {/* Same title, picture and button as the normal close — it is the same
           "סגירת יום עסקים" the person pressed — but the text says plainly
           that this one deletes, names the date, and the confirm button is
           the destructive red. Mounted only while open, and only while there
@@ -495,6 +500,7 @@ export function BusinessDayPanel() {
       >
         {confirmAction === "discardDay" && discardTarget && (
           <ConfirmBody
+            picture={closeDayPicture}
             text={`החנות לא נפתחה ביום העסקים של ${LONG_DATE_FORMAT.format(parseIsoDate(discardTarget.trade_date))}, ולכן סגירתו תמחק אותו לגמרי: רשימות הקטיף שנוצרו למגדלים וכל מה שהוזן בהן יימחקו, והתאריך יתפנה לפתיחה מחדש. לא ניתן לבטל פעולה זו.`}
             note="הודעות WhatsApp על פתיחת היום שכבר נשלחו למגדלים לא יבוטלו."
             confirmLabel="מחק את יום העסקים"
@@ -509,10 +515,35 @@ export function BusinessDayPanel() {
   );
 }
 
+// The pictures the old system (Bubble) shows in these popups, so the steps
+// look the way the client knows them (asked for on 2 December 2026). Bubble
+// keeps them in its "Images" option set as open_shop, close_shop and
+// close_arrangement (its name for closing the day). These are our own copies
+// in src/assets/popups, so nothing here loads from Bubble. The only change to
+// Bubble's files is the canvas, trimmed to the drawing — the open-shop drawing
+// filled just the middle third of a tall canvas, and the trim also drops two
+// faint stray lines along its top and bottom edges — so all three can share
+// one height below. Bubble's start-day popup has no picture, and neither has
+// ours.
+//
+// Centred above the popup's text, all of them 72px tall. The fixed height
+// also holds the picture's place while the file is still loading, so the text
+// under it doesn't jump when it arrives.
+//
+// alt="": the picture only repeats what the title already says, so a screen
+// reader skips it instead of announcing an image.
+//
+// Hidden on short screens (under 30rem = 480px tall — a phone held sideways):
+// there the popup only has room for its text and buttons, and a decoration
+// must not push כן / לא out of view.
+function PopupPicture({ src }: { src: string }) {
+  return <img src={src} alt="" className="mx-auto h-18 w-auto [@media(max-height:30rem)]:hidden" />;
+}
+
 // The open-shop confirmation, asked the way the old system (Bubble) asks it —
 // the client wanted the same steps (2 December 2026): press "פתח חנות", and
-// this popup holds the "show prices" choice together with the question and
-// כן / לא, in Bubble's own words and order. The choice used to sit in the
+// this popup holds Bubble's picture, the "show prices" choice, the question
+// and כן / לא, in Bubble's own words and order. The choice used to sit in the
 // sidebar under the button, outside the popup.
 //
 // Ticked by default, as in Bubble: prices shown to the customers allowed to
@@ -531,6 +562,7 @@ function OpenShopBody({
   const [canSeePrices, setCanSeePrices] = useState(true);
   return (
     <div className="flex flex-col gap-4">
+      <PopupPicture src={openShopPicture} />
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -556,6 +588,7 @@ function OpenShopBody({
 }
 
 function ConfirmBody({
+  picture,
   text,
   note,
   confirmLabel,
@@ -564,6 +597,8 @@ function ConfirmBody({
   onCancel,
   onConfirm,
 }: {
+  // A picture's address, shown above the text — see PopupPicture.
+  picture?: string;
   text: string;
   // A secondary line under the main text, in muted ink.
   note?: string;
@@ -577,6 +612,7 @@ function ConfirmBody({
 }) {
   return (
     <div className="flex flex-col gap-4">
+      {picture && <PopupPicture src={picture} />}
       <p className="text-sm">{text}</p>
       {note && <p className="text-sm text-ink-muted">{note}</p>}
       <div className="flex justify-end gap-2">
