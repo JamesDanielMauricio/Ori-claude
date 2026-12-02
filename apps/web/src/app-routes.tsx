@@ -44,7 +44,6 @@ const UsersReset = lazyRoute(() => import("@/routes/backoffice/users-reset"));
 const NotificationDeliveries = lazyRoute(() => import("@/routes/backoffice/notification-deliveries"));
 const DistributorGrower = lazyRoute(() => import("@/routes/backoffice/distributor-grower"));
 const DistributorCustomer = lazyRoute(() => import("@/routes/backoffice/distributor-customer"));
-const StockVsOrders = lazyRoute(() => import("@/routes/backoffice/stock-vs-orders"));
 
 const CustomerLayout = lazyRoute(() => import("@/routes/customer/layout"));
 const CustomerOrder = lazyRoute(() => import("@/routes/customer/order"));
@@ -94,7 +93,6 @@ export function AppRoutes() {
             <Route path="notification-deliveries" element={<NotificationDeliveries />} />
             <Route path="distributor-grower" element={<DistributorGrower />} />
             <Route path="distributor-customer" element={<DistributorCustomer />} />
-            <Route path="stock-vs-orders" element={<StockVsOrders />} />
           </Route>
         </Route>
 
