@@ -76,7 +76,6 @@ export function BusinessDayPanel() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-  const [canSeePrices, setCanSeePrices] = useState(true);
   // The day the discard dialog was opened for, frozen at that click. A live
   // refresh can swap the open day while the dialog is up (another device
   // discards it and starts a new one); reading `day` at confirm time would
@@ -96,8 +95,8 @@ export function BusinessDayPanel() {
   const isViewingPinnedDate = selectedDate !== null && selectedDate !== day?.trade_date;
 
   // Read-only display of the flag once the shop is already open — this
-  // panel doesn't add a way to change it after the fact; canSeePrices is
-  // still only ever set at open_shop time (the checkbox below it).
+  // panel doesn't add a way to change it after the fact; it is only ever set
+  // at open_shop time, by the checkbox in the open-shop popup (OpenShopBody).
   const shopQuery = useQuery({
     ...shopQueries.businessDayShop(day?.id),
     enabled: phase === "shop_open",
@@ -124,8 +123,10 @@ export function BusinessDayPanel() {
   // discarding one don't use it: there is no existing row to patch in the
   // first case and none left afterwards in the second, so both write the
   // server's own answer instead (see initiateMutation).
-  function dayPhaseOptimistic(nextPhase: TradingDayView["phase"]) {
-    return optimisticUpdate<TradingDayView | null, void>(
+  // `TVariables` is what the transition's mutate() takes: nothing, except for
+  // opening the shop, which takes the popup's "show prices" choice.
+  function dayPhaseOptimistic<TVariables = void>(nextPhase: TradingDayView["phase"]) {
+    return optimisticUpdate<TradingDayView | null, TVariables>(
       queryClient,
       tradingDayQueries.open().queryKey,
       (current) => (current ? { ...current, phase: nextPhase } : current),
@@ -177,16 +178,17 @@ export function BusinessDayPanel() {
     onSettled: invalidate,
   });
 
-  const openShopPhaseOptimistic = dayPhaseOptimistic("shop_open");
+  const openShopPhaseOptimistic = dayPhaseOptimistic<boolean>("shop_open");
 
+  // Takes the popup's "show prices" checkbox (OpenShopBody) as its argument.
   const openShopMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (canSeePrices: boolean) => {
       const input = openShopInputSchema.parse({ canSeePrices });
       const { error } = await supabase.rpc("open_shop", toOpenShopRpcArgs(input));
       if (error) throw error;
     },
-    onMutate: async () => {
-      const context = await openShopPhaseOptimistic.onMutate(undefined);
+    onMutate: async (canSeePrices: boolean) => {
+      const context = await openShopPhaseOptimistic.onMutate(canSeePrices);
       // Seeds the read-only "לקוחות מורשים רואים מחירים" checkbox with the
       // value this same click is choosing, so it doesn't sit blank/default
       // for the round trip — the real row lands moments later (invalidate()
@@ -402,17 +404,10 @@ export function BusinessDayPanel() {
         {toggle.label}
       </Button>
 
-      {phase === "initiated" && (
-        <label className="flex items-center gap-2 px-1 text-xs text-ink-muted">
-          <input
-            type="checkbox"
-            className={checkboxClassName}
-            checked={canSeePrices}
-            onChange={(event) => setCanSeePrices(event.target.checked)}
-          />
-          לקוחות רואים מחירים בפתיחת החנות
-        </label>
-      )}
+      {/* No prices checkbox before the shop opens: the choice is made in the
+          open-shop popup itself (OpenShopBody), as the old system asked it.
+          Once open, the day's choice shows here, read-only, while the shop
+          is taking orders — the old sidebar showed it in the same window. */}
       {phase === "shop_open" && (
         <label className="flex items-center gap-2 px-1 text-xs text-ink-muted">
           <input
@@ -449,13 +444,15 @@ export function BusinessDayPanel() {
         onClose={() => setConfirmAction(null)}
         title="פתיחת חנות"
       >
-        <ConfirmBody
-          text={`החנות תיפתח להזמנות. מחירים ${canSeePrices ? "יוצגו" : "לא יוצגו"} ללקוחות.`}
-          confirmLabel="פתח חנות"
-          busy={openShopMutation.isPending}
-          onCancel={() => setConfirmAction(null)}
-          onConfirm={() => openShopMutation.mutate()}
-        />
+        {/* Mounted only while open, so the checkbox starts ticked every time
+            the popup opens (see OpenShopBody). */}
+        {confirmAction === "openShop" && (
+          <OpenShopBody
+            busy={openShopMutation.isPending}
+            onCancel={() => setConfirmAction(null)}
+            onConfirm={(canSeePrices) => openShopMutation.mutate(canSeePrices)}
+          />
+        )}
       </Dialog>
 
       <Dialog
@@ -508,6 +505,52 @@ export function BusinessDayPanel() {
           />
         )}
       </Dialog>
+    </div>
+  );
+}
+
+// The open-shop confirmation, asked the way the old system (Bubble) asks it —
+// the client wanted the same steps (2 December 2026): press "פתח חנות", and
+// this popup holds the "show prices" choice together with the question and
+// כן / לא, in Bubble's own words and order. The choice used to sit in the
+// sidebar under the button, outside the popup.
+//
+// Ticked by default, as in Bubble: prices shown to the customers allowed to
+// see them is the usual day. The box starts ticked on every opening because
+// the popup is mounted only while open, so a box unticked and then cancelled
+// does not carry over to the next opening.
+function OpenShopBody({
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (canSeePrices: boolean) => void;
+}) {
+  const [canSeePrices, setCanSeePrices] = useState(true);
+  return (
+    <div className="flex flex-col gap-4">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className={checkboxClassName}
+          checked={canSeePrices}
+          onChange={(event) => setCanSeePrices(event.target.checked)}
+          disabled={busy}
+        />
+        <span>הראה מחיר ללקוחות מורשים</span>
+      </label>
+      <p className="text-sm">האם לפתוח את החנות להזמנות מלקוחות?</p>
+      {/* Two equal buttons, כן first — on the right, where Bubble has it. */}
+      <div className="grid grid-cols-2 gap-3">
+        <Button onClick={() => onConfirm(canSeePrices)} disabled={busy}>
+          {busy ? "מבצע…" : "כן"}
+        </Button>
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          לא
+        </Button>
+      </div>
     </div>
   );
 }
