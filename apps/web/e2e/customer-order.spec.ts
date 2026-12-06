@@ -132,10 +132,10 @@ test.describe("Customer — order + history", () => {
     // database was empty.
     const familyName = grower.familyName;
     const familyItem = page.locator("main li").filter({ hasText: familyName });
-    // The toggle is addressed structurally, not by accessible name: once this
-    // family holds a quantity the row grows a filled-count chip, so its name
-    // becomes "<family> 1" and any exact-name match stops working precisely
-    // when the test starts needing it (after the order is submitted, below).
+    // The toggle is addressed structurally, not by accessible name, so the
+    // test doesn't depend on what the row says. (Until 2026-12-06 a family
+    // holding a quantity grew a filled-count chip, which changed its name to
+    // "<family> 1"; it turns green instead now.)
     const familyToggle = familyItem.locator("button[aria-expanded]").first();
     await expect(familyToggle).toBeVisible();
 

@@ -87,6 +87,12 @@ here.
       Esc or the box's × empties the box (a clicked product stays applied until נקה סינון). A product
       chosen off a grower stays chosen while the search hides that grower. On a phone, tapping the box
       does not zoom the page in.
+- [ ] A product family's row shows no count any more, on a pick (the grower's own screen, בשם מגדל,
+      the grower pencil on `/backoffice/arrangement`) and on an order (the customer's own screen,
+      בשם לקוח, the customer pencil). A family holding stock (נקטף or עודף above 0), or on an order
+      a quantity above 0, is highlighted green instead, the green of a sent row on בשם מגדל, in
+      light and dark theme. Typing a quantity turns its family green straight away, and clearing
+      the last one turns it back.
 - [ ] Closing the trading day's arrangement (sidebar's "סגירת יום עסקים") force-finalizes any pick
       still in Draft (a no-show) straight to Closed — it should not get stuck, and its pickup time
       still reflects the grower's default at that moment.
