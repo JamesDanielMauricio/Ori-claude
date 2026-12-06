@@ -1,5 +1,5 @@
 import { roundPallets } from "@ori/shared/pallets";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { ProductThumbnail } from "@/components/ui/product-thumbnail";
@@ -8,13 +8,12 @@ import {
   formatPallets,
   formatPickupTime,
   growerCarries,
-  growerMatchesSearch,
   type GrowerFamilyGroup,
   type GrowerSupply,
   listedFamilies,
   type PickSelection,
 } from "./board-data";
-import { SearchBox } from "./search-box";
+import { GrowerFinder } from "./grower-finder";
 
 // The reference design's right-hand column: the day's growers as a list of
 // collection slots, each expanding to show what that grower actually picked.
@@ -28,7 +27,8 @@ import { SearchBox } from "./search-box";
 //
 // Collapsed by default, because the column's first job is the roll-call —
 // who is coming, when, and is anything of theirs still unallocated. Ordered
-// by name (see buildBoard), so a grower is quick to find.
+// by name (see buildBoard), so a grower is quick to find, and the חיפוש מגדל…
+// dropdown at the top jumps straight to one.
 
 export function GrowerSupplyColumn({
   growers,
@@ -42,8 +42,6 @@ export function GrowerSupplyColumn({
   showTruck = true,
   filterVariety,
   onClearFilter,
-  search,
-  onSearchChange,
 }: {
   growers: GrowerSupply[];
   selection: PickSelection | null;
@@ -77,14 +75,6 @@ export function GrowerSupplyColumn({
    */
   filterVariety?: { varietyId: string; varietyName: string } | null;
   onClearFilter?: () => void;
-  /**
-   * The text in the column's חיפוש מגדל… box (James, 2026-12-06), held by the
-   * screen beside `filterVariety`: narrows the list to the growers whose name
-   * contains it (growerMatchesSearch), together with the product filter. It
-   * only hides rows — what is selected or expanded stays as it was.
-   */
-  search: string;
-  onSearchChange: (search: string) => void;
 }) {
   // "Carry" means have supply of it (growerCarries) — a grower whose only line
   // for the variety is a blank 0 / 0 one did not bring it, and its card would
@@ -92,10 +82,49 @@ export function GrowerSupplyColumn({
   const withProduct = filterVariety
     ? growers.filter((grower) => growerCarries(grower, filterVariety.varietyId))
     : growers;
-  // Then the name search: the two narrow together.
-  const visibleGrowers = withProduct.filter((grower) => growerMatchesSearch(grower, search));
-  const searchText = search.trim();
-  const narrowed = filterVariety != null || searchText !== "";
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // A grower chosen in the חיפוש מגדל… dropdown (James, 2026-12-06): open his
+  // row, bring it to the top of the column, and put the focus on it, ready
+  // for a product to be picked. Opening and scrolling only: nothing selected
+  // and nothing on the customers board changes.
+  function openAndReveal(growerId: string) {
+    // onToggle would shut a row that is already open.
+    if (expandedId !== growerId) onToggle(growerId);
+    const list = listRef.current;
+    if (!list) return;
+    const reveal = () => {
+      const row = list.querySelector<HTMLElement>(`[data-grower-id="${CSS.escape(growerId)}"]`);
+      if (!row) return;
+      if (getComputedStyle(list).overflowY === "auto") {
+        // Side by side (`lg`), the list scrolls on its own: only it moves,
+        // never the page.
+        list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      } else {
+        // Stacked, the page scrolls; the row's scroll-mt keeps it clear of a
+        // phone's sticky top bar.
+        row.scrollIntoView({ block: "start" });
+      }
+      return row;
+    };
+    // Once the row has opened on screen...
+    requestAnimationFrame(() => {
+      reveal()?.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+    });
+    // ...and again whenever a row in the list finishes opening or closing
+    // (the 0.28s accordion, globals.css). A row closing above this one moves
+    // it up as it animates in a browser that doesn't hold a scrolled-to row in
+    // place by itself (scroll anchoring, missing from older Safari), and this
+    // row opening near the end of the list makes room to scroll it further.
+    // On the animation's own end rather than after a fixed time: on a busy
+    // device it can start late. Listened for a second, so a row opened later
+    // by hand never pulls the list back here.
+    const settle = (event: TransitionEvent) => {
+      if (event.propertyName === "grid-template-rows") reveal();
+    };
+    list.addEventListener("transitionend", settle);
+    window.setTimeout(() => list.removeEventListener("transitionend", settle), 1000);
+  }
 
   return (
     // Side by side (from `lg`, arrangement.tsx's grid), this column scrolls on
@@ -108,22 +137,22 @@ export function GrowerSupplyColumn({
     <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">מגדלים</h2>
-        {/* "X מתוך Y" while the product filter or the search narrows the
-            list. One string (or number) in its own element, so a translated
-            page still gets each new count written in whole (see GrowerRow). */}
+        {/* "X מתוך Y" while the product filter narrows the list. One string
+            (or number) in its own element, so a translated page still gets
+            each new count written in whole (see GrowerRow). */}
         <span className="text-xs text-ink-muted">
-          {narrowed ? `${visibleGrowers.length} מתוך ${growers.length}` : growers.length}
+          {filterVariety ? `${withProduct.length} מתוך ${growers.length}` : growers.length}
         </span>
       </header>
 
-      {/* The name search: narrows the list as you type, together with the
-          product filter below. Pinned with the title, outside the scrolling
-          list, so it never scrolls away. Not shown on a day with no growers —
-          there is no one to look for. Esc and the browser's × empty it (see
-          SearchBox, shared with the customers board's box). */}
+      {/* The חיפוש מגדל… dropdown: suggests the growers the column shows (with
+          a product clicked, only those who brought it) and jumps to the one
+          chosen. Pinned with the title, outside the scrolling list, so it
+          never scrolls away. Not shown on a day with no growers — there is no
+          one to look for. */}
       {growers.length > 0 && (
         <div className="border-b border-border px-3 py-2">
-          <SearchBox value={search} onChange={onSearchChange} label="חיפוש מגדל" placeholder="חיפוש מגדל…" />
+          <GrowerFinder growers={withProduct} onChoose={openAndReveal} />
         </div>
       )}
 
@@ -144,22 +173,18 @@ export function GrowerSupplyColumn({
         </div>
       )}
 
-      <div className="lg:min-h-0 lg:overflow-y-auto">
+      <div ref={listRef} className="lg:min-h-0 lg:overflow-y-auto">
         {growers.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-ink-muted">אין היצע רשום עדיין.</p>
         ) : withProduct.length === 0 ? (
-          // This message and the no-match one below are each ONE string, on
-          // purpose. React reuses the same <p> when one turns into the other
-          // (a search with no match, then a product nobody brought, then back
-          // again), and on a page Chrome has translated, a message split into
-          // pieces crashes the screen at that swap (see GrowerRow).
+          // ONE string, on purpose. React reuses this <p> when another
+          // product nobody brought is clicked, and on a page Chrome has
+          // translated, a message split into pieces crashes the screen when
+          // it changes (see GrowerRow).
           <p className="px-5 py-8 text-center text-sm text-ink-muted">{`אף מגדל לא הביא את ${filterVariety?.varietyName}.`}</p>
-        ) : visibleGrowers.length === 0 ? (
-          // It also changes with every key typed (see above).
-          <p className="px-5 py-8 text-center text-sm text-ink-muted">{`אין תוצאות עבור "${searchText}"`}</p>
         ) : (
           <ul>
-            {visibleGrowers.map((grower, index) => (
+            {withProduct.map((grower, index) => (
               <GrowerRow
                 key={grower.growerId}
                 grower={grower}
@@ -218,7 +243,11 @@ function GrowerRow({
 
   return (
     <li
-      className="animate-stagger-in border-b border-border last:border-b-0"
+      // `data-grower-id` is how the חיפוש מגדל… dropdown finds the row to
+      // jump to; `scroll-mt-20` stops that jump, on a stacked screen, under a
+      // phone's sticky top bar (about 60px, backoffice-nav.tsx).
+      data-grower-id={grower.growerId}
+      className="animate-stagger-in scroll-mt-20 border-b border-border last:border-b-0"
       // Capped at 8 rows' worth of delay — see globals.css.
       style={{ "--stagger-index": Math.min(index, 8) } as React.CSSProperties}
     >
@@ -227,11 +256,16 @@ function GrowerRow({
           expanded ? "bg-accent-soft/40" : "hover:bg-surface-muted"
         }`}
       >
+        {/* Its focus ring is drawn inside it (`-outline-offset-2`): the
+            חיפוש מגדל… dropdown puts the focus here with the row at the very
+            top of the scrolling list, where the app's usual ring, 2px outside,
+            is cut off and shows as a stray L. `pe-2` keeps what sits at the
+            far end (the pickup time, or נבחר) clear of that inside ring. */}
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={expanded}
-          className="group flex min-w-0 flex-1 items-center gap-2.5 py-3 ps-4 text-start"
+          className="group flex min-w-0 flex-1 items-center gap-2.5 py-3 ps-4 pe-2 text-start focus-visible:-outline-offset-2"
         >
           <Icon
             name="chevronDown"

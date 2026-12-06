@@ -115,13 +115,10 @@ export default function ArrangementPage() {
   // in progress. Choosing a product doesn't clear it either (onSelect below).
   // See GrowerSupplyColumn's `filterVariety` prop.
   const [growerFilterVarietyId, setGrowerFilterVarietyId] = useState<string | null>(null);
-  // The growers column's חיפוש מגדל… text (James, 2026-12-06). Held here
-  // beside the product filter it works with, and like it, it only narrows the
-  // column: choosing a product or arranging leaves it as typed.
-  const [growerSearch, setGrowerSearch] = useState("");
   // The customers board's חיפוש לקוח… text, under its "לא הזמינו את המוצר
-  // הנבחר" rule (James, 2026-12-06). Held here like the growers search, so it
-  // stays as typed when another product is selected; × or Esc clears it.
+  // הנבחר" rule (James, 2026-12-06). Held here, so it stays as typed when
+  // another product is selected; × or Esc clears it. (The growers column's
+  // חיפוש מגדל… dropdown keeps its own text: see GrowerFinder.)
   const [customerSearch, setCustomerSearch] = useState("");
   const [priceEditVarietyId, setPriceEditVarietyId] = useState<string | null>(null);
   const [ordersCustomerId, setOrdersCustomerId] = useState<string | null>(null);
@@ -635,8 +632,6 @@ export default function ArrangementPage() {
           showTruck={boardDay.phase !== "closed"}
           filterVariety={growerFilterVariety}
           onClearFilter={() => setGrowerFilterVarietyId(null)}
-          search={growerSearch}
-          onSearchChange={setGrowerSearch}
           onSelect={(next) => {
             setSelection(next);
             // The staging list is per-product: customers offered last

@@ -82,11 +82,14 @@ here.
       turns green) while that grower's truck on `/backoffice/arrangement` stays unlit. Only closing
       a pick — pressing the truck — lights it.
 - [ ] On `/backoffice/arrangement` the growers column lists growers alphabetically (each row still
-      shows its pickup time). Typing in "חיפוש מגדל…" at the top of the column narrows the list at
-      once, together with a product clicked on a customer's card, and the count reads "X מתוך Y";
-      Esc or the box's × empties the box (a clicked product stays applied until נקה סינון). A product
-      chosen off a grower stays chosen while the search hides that grower. On a phone, tapping the box
-      does not zoom the page in.
+      shows its pickup time). Typing in "חיפוש מגדל…" at the top of the column drops down a list of
+      the growers whose name contains it, each with its pickup time, while the column itself keeps
+      every grower. Clicking a name (or ↓/↑ and Enter) closes the list, opens that grower's row at the
+      top of the column and empties the box; a product already chosen, and the customers board, stay
+      as they were. With no match the list says אין תוצאות עבור "…". Esc closes the list (a second
+      Esc, or the box's ×, empties the box). With a product clicked on a customer's card, the list
+      offers only the growers who brought it. On a phone, tapping a name works the same, and tapping
+      the box does not zoom the page in.
 - [ ] On `/backoffice/arrangement`, with a product chosen, a "חיפוש לקוח…" box sits right under the
       "לא הזמינו את המוצר הנבחר" line. Typing in it narrows only the customers below the line (those
       above it always stay), and the לקוחות count reads "X מתוך Y"; with no match it says
