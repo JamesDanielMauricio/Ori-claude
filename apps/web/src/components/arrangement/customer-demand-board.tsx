@@ -122,7 +122,10 @@ export function CustomerDemandBoard({
   };
 
   return (
-    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70">
+    // Scrolls on its own beside the growers column, the same way and for the
+    // same reason (see GrowerSupplyColumn): title pinned, cards scrolling
+    // under it, from `lg` only.
+    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">לקוחות</h2>
         {/* Counts what is on screen, not what came back from the query — the
@@ -132,71 +135,73 @@ export function CustomerDemandBoard({
         <span className="text-xs text-ink-muted">{ordering.length + other.length}</span>
       </header>
 
-      {ordering.length + other.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-ink-muted">אין ביקוש רשום עדיין.</p>
-      ) : (
-        <>
-          {ordering.length > 0 ? (
-            // Two cards abreast from `xl` only. The reference runs two
-            // columns on a wide desktop, but these cards hold a customer's
-            // whole order and an editable row inside it — squeezed to half of
-            // a 1024px screen they wrap into unreadable ribbons.
-            <div className="grid gap-4 p-4 xl:grid-cols-2">
-              {ordering.map((customer, index) => (
-                <CustomerCard
-                  key={customer.customerId}
-                  {...shared}
-                  customer={customer}
-                  index={index}
-                  section="ordering"
-                  promoted={promoted.has(customer.customerId)}
-                />
-              ))}
-            </div>
-          ) : (
-            selection && (
-              <p className="px-5 py-8 text-center text-sm text-ink-muted">
-                אף לקוח לא הזמין את המוצר הנבחר. השתמש ב־+ כדי להציע אותו למישהו.
-              </p>
-            )
-          )}
-
-          {/* The reference's dashed rule. Dashed rather than solid on
-              purpose: a solid divider inside a card reads as "two cards",
-              and these are two halves of one list whose membership changes
-              every time the selection opposite does. */}
-          {selection && other.length > 0 && (
-            <>
-              <div className="flex items-center gap-3 px-5 py-1">
-                <span
-                  aria-hidden
-                  className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
-                />
-                <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-ink-subtle">
-                  לא הזמינו את המוצר הנבחר
-                </span>
-                <span
-                  aria-hidden
-                  className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
-                />
-              </div>
-
+      <div className="lg:min-h-0 lg:overflow-y-auto">
+        {ordering.length + other.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-ink-muted">אין ביקוש רשום עדיין.</p>
+        ) : (
+          <>
+            {ordering.length > 0 ? (
+              // Two cards abreast from `xl` only. The reference runs two
+              // columns on a wide desktop, but these cards hold a customer's
+              // whole order and an editable row inside it — squeezed to half of
+              // a 1024px screen they wrap into unreadable ribbons.
               <div className="grid gap-4 p-4 xl:grid-cols-2">
-                {other.map((customer, index) => (
+                {ordering.map((customer, index) => (
                   <CustomerCard
                     key={customer.customerId}
                     {...shared}
                     customer={customer}
                     index={index}
-                    section="other"
-                    promoted={false}
+                    section="ordering"
+                    promoted={promoted.has(customer.customerId)}
                   />
                 ))}
               </div>
-            </>
-          )}
-        </>
-      )}
+            ) : (
+              selection && (
+                <p className="px-5 py-8 text-center text-sm text-ink-muted">
+                  אף לקוח לא הזמין את המוצר הנבחר. השתמש ב־+ כדי להציע אותו למישהו.
+                </p>
+              )
+            )}
+
+            {/* The reference's dashed rule. Dashed rather than solid on
+                purpose: a solid divider inside a card reads as "two cards",
+                and these are two halves of one list whose membership changes
+                every time the selection opposite does. */}
+            {selection && other.length > 0 && (
+              <>
+                <div className="flex items-center gap-3 px-5 py-1">
+                  <span
+                    aria-hidden
+                    className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
+                  />
+                  <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-ink-subtle">
+                    לא הזמינו את המוצר הנבחר
+                  </span>
+                  <span
+                    aria-hidden
+                    className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
+                  />
+                </div>
+
+                <div className="grid gap-4 p-4 xl:grid-cols-2">
+                  {other.map((customer, index) => (
+                    <CustomerCard
+                      key={customer.customerId}
+                      {...shared}
+                      customer={customer}
+                      index={index}
+                      section="other"
+                      promoted={false}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

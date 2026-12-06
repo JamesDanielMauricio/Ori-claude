@@ -4,6 +4,7 @@ import {
   buildBoard,
   findPickLine,
   growerCarries,
+  growerMatchesSearch,
   hasSupply,
   listedFamilies,
   markSelected,
@@ -370,5 +371,64 @@ describe("a board product's overbooking allowance", () => {
     });
     expect(board.products.find((product) => product.varietyId === "variety-allowed")?.overbookingAllowed).toBe(3);
     expect(board.products.find((product) => product.varietyId === "variety-plain")?.overbookingAllowed).toBe(0);
+  });
+});
+
+// James, 2026-12-06: the סידור growers column lists growers by name, not by
+// pickup time. Each case gives the growers pickup times that run against
+// their names, so a time order and a name order can't pass for each other.
+describe("growers column order", () => {
+  const order = (rows: Array<{ id: string; name: string; time: string | null }>) =>
+    buildBoard({
+      picks: rows.map((row) => ({
+        id: `pick-${row.id}`,
+        grower_company_id: row.id,
+        status: "submitted",
+        pickup_time: row.time,
+        daily_pick_products: [pickLine(`line-${row.id}`, `pick-${row.id}`, lemon100, 1, 0)],
+      })),
+      orders: [],
+      records: [],
+      companies: rows.map((row) => ({ id: row.id, name: row.name, default_pickup_time: null })),
+    }).growers.map((g) => `${g.growerName}|${g.growerId}`);
+
+  it("lists growers alphabetically, whatever their pickup time", () => {
+    expect(
+      order([
+        { id: "g-1", name: "תמר", time: "06:00:00" },
+        { id: "g-2", name: "אבי", time: null },
+        { id: "g-3", name: "גולדי", time: "12:00:00" },
+      ]),
+    ).toEqual(["אבי|g-2", "גולדי|g-3", "תמר|g-1"]);
+  });
+
+  it("puts two growers with the same name in id order", () => {
+    expect(
+      order([
+        { id: "g-b", name: "שמש", time: "06:00:00" },
+        { id: "g-a", name: "שמש", time: "07:00:00" },
+      ]),
+    ).toEqual(["שמש|g-a", "שמש|g-b"]);
+  });
+});
+
+// The growers column's חיפוש מגדל… box: the same rule as בשם מגדל's.
+describe("growerMatchesSearch", () => {
+  const named = (growerName: string) => ({ growerName });
+
+  it("matches everyone when the search is empty or only spaces", () => {
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "")).toBe(true);
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "   ")).toBe(true);
+  });
+
+  it("matches a name that contains the search, anywhere", () => {
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "אבר")).toBe(true);
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "אהוד")).toBe(true);
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "גולדי")).toBe(false);
+  });
+
+  it("ignores spaces around the search and letter case", () => {
+    expect(growerMatchesSearch(named("אברהמי אהוד"), "  אהוד ")).toBe(true);
+    expect(growerMatchesSearch(named("Kiwi Farm"), "kiwi")).toBe(true);
   });
 });

@@ -81,6 +81,12 @@ here.
       the distributor's "שמור" on `/backoffice/distributor-grower`, both submit the pick (the name
       turns green) while that grower's truck on `/backoffice/arrangement` stays unlit. Only closing
       a pick — pressing the truck — lights it.
+- [ ] On `/backoffice/arrangement` the growers column lists growers alphabetically (each row still
+      shows its pickup time). Typing in "חיפוש מגדל…" at the top of the column narrows the list at
+      once, together with a product clicked on a customer's card, and the count reads "X מתוך Y";
+      Esc or the box's × empties the box (a clicked product stays applied until נקה סינון). A product
+      chosen off a grower stays chosen while the search hides that grower. On a phone, tapping the box
+      does not zoom the page in.
 - [ ] Closing the trading day's arrangement (sidebar's "סגירת יום עסקים") force-finalizes any pick
       still in Draft (a no-show) straight to Closed — it should not get stuck, and its pickup time
       still reflects the grower's default at that moment.
