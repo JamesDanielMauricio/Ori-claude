@@ -4,6 +4,7 @@ import {
   buildBoard,
   findPickLine,
   growerCarries,
+  customerMatchesSearch,
   growerMatchesSearch,
   hasSupply,
   listedFamilies,
@@ -430,5 +431,25 @@ describe("growerMatchesSearch", () => {
   it("ignores spaces around the search and letter case", () => {
     expect(growerMatchesSearch(named("אברהמי אהוד"), "  אהוד ")).toBe(true);
     expect(growerMatchesSearch(named("Kiwi Farm"), "kiwi")).toBe(true);
+  });
+});
+
+// The box under the board's "לא הזמינו את המוצר הנבחר" rule (James,
+// 2026-12-06): the same rule as the growers box, on the customer's name.
+describe("customerMatchesSearch", () => {
+  const named = (customerName: string) => ({ customerName });
+
+  it("matches a name that contains the search, anywhere", () => {
+    expect(customerMatchesSearch(named("משק כהן"), "כהן")).toBe(true);
+    expect(customerMatchesSearch(named("משק כהן"), "לוי")).toBe(false);
+  });
+
+  it("ignores spaces around the search and letter case", () => {
+    expect(customerMatchesSearch(named("abc market"), "  ABC  ")).toBe(true);
+  });
+
+  it("matches everyone when the search is empty or only spaces", () => {
+    expect(customerMatchesSearch(named("משק כהן"), "")).toBe(true);
+    expect(customerMatchesSearch(named("משק כהן"), "   ")).toBe(true);
   });
 });

@@ -87,6 +87,14 @@ here.
       Esc or the box's × empties the box (a clicked product stays applied until נקה סינון). A product
       chosen off a grower stays chosen while the search hides that grower. On a phone, tapping the box
       does not zoom the page in.
+- [ ] On `/backoffice/arrangement`, with a product chosen, a "חיפוש לקוח…" box sits right under the
+      "לא הזמינו את המוצר הנבחר" line. Typing in it narrows only the customers below the line (those
+      above it always stay), and the לקוחות count reads "X מתוך Y"; with no match it says
+      אין תוצאות עבור "…". Esc or the box's × empties it. Pressing + on a customer it found moves
+      them above the line and the text stays; once + has moved up everyone it found, the line reads
+      "כל מי שנמצא הועבר מעל הקו" instead of אין תוצאות. Choosing another product keeps the text too.
+      With no product chosen the box is not there. On a phone, tapping the box does not zoom the page
+      in.
 - [ ] A product family's row shows no count any more, on a pick (the grower's own screen, בשם מגדל,
       the grower pencil on `/backoffice/arrangement`) and on an order (the customer's own screen,
       בשם לקוח, the customer pencil). A family holding stock (נקטף or עודף above 0), or on an order

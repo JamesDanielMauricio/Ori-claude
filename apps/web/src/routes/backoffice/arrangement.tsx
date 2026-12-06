@@ -119,6 +119,10 @@ export default function ArrangementPage() {
   // beside the product filter it works with, and like it, it only narrows the
   // column: choosing a product or arranging leaves it as typed.
   const [growerSearch, setGrowerSearch] = useState("");
+  // The customers board's חיפוש לקוח… text, under its "לא הזמינו את המוצר
+  // הנבחר" rule (James, 2026-12-06). Held here like the growers search, so it
+  // stays as typed when another product is selected; × or Esc clears it.
+  const [customerSearch, setCustomerSearch] = useState("");
   const [priceEditVarietyId, setPriceEditVarietyId] = useState<string | null>(null);
   const [ordersCustomerId, setOrdersCustomerId] = useState<string | null>(null);
   // Held as the whole row rather than an id: the dialog needs the pick's id,
@@ -652,6 +656,8 @@ export default function ArrangementPage() {
           selection={effectiveSelection}
           selected={selectedPickLine}
           promoted={promoted}
+          search={customerSearch}
+          onSearchChange={setCustomerSearch}
           editable={editable}
           saving={busy}
           filterVarietyId={growerFilterVarietyId}

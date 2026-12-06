@@ -726,14 +726,28 @@ export function growerCarries(grower: GrowerSupply, varietyId: string): boolean 
 }
 
 /**
- * The growers column's חיפוש מגדל… box (James, 2026-12-06): a grower matches
- * when their name contains the search anywhere, ignoring letter case and the
- * spaces around it — the rule of the same box on בשם מגדל. An empty or
- * spaces-only search matches everyone.
+ * The rule of every name search on the סידור screen: a name matches when it
+ * contains the search anywhere, ignoring letter case and the spaces around it
+ * — the rule of the same box on בשם מגדל. An empty or spaces-only search
+ * matches everyone.
  */
-export function growerMatchesSearch(grower: Pick<GrowerSupply, "growerName">, search: string): boolean {
+export function nameMatchesSearch(name: string, search: string): boolean {
   const needle = search.trim().toLocaleLowerCase("he");
-  return grower.growerName.toLocaleLowerCase("he").includes(needle);
+  return name.toLocaleLowerCase("he").includes(needle);
+}
+
+/** The growers column's חיפוש מגדל… box (James, 2026-12-06). */
+export function growerMatchesSearch(grower: Pick<GrowerSupply, "growerName">, search: string): boolean {
+  return nameMatchesSearch(grower.growerName, search);
+}
+
+/**
+ * The customers board's חיפוש לקוח… box, under the "לא הזמינו את המוצר
+ * הנבחר" rule (James, 2026-12-06). It narrows only the customers below that
+ * rule; see CustomerDemandBoard.
+ */
+export function customerMatchesSearch(customer: Pick<CustomerDemand, "customerName">, search: string): boolean {
+  return nameMatchesSearch(customer.customerName, search);
 }
 
 /**

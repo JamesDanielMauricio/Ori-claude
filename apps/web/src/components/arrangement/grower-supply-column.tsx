@@ -14,6 +14,7 @@ import {
   listedFamilies,
   type PickSelection,
 } from "./board-data";
+import { SearchBox } from "./search-box";
 
 // The reference design's right-hand column: the day's growers as a list of
 // collection slots, each expanding to show what that grower actually picked.
@@ -118,31 +119,11 @@ export function GrowerSupplyColumn({
       {/* The name search: narrows the list as you type, together with the
           product filter below. Pinned with the title, outside the scrolling
           list, so it never scrolls away. Not shown on a day with no growers —
-          there is no one to look for. Esc empties it, as does the browser's
-          own × on a search box. `field-control` makes its text 16px on touch
-          screens, so an iPhone doesn't zoom the page in when it's tapped
-          (globals.css). */}
+          there is no one to look for. Esc and the browser's × empty it (see
+          SearchBox, shared with the customers board's box). */}
       {growers.length > 0 && (
         <div className="border-b border-border px-3 py-2">
-          <div className="relative">
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-ink-subtle"
-            >
-              <Icon name="search" className="h-4 w-4" />
-            </span>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") onSearchChange("");
-              }}
-              aria-label="חיפוש מגדל"
-              placeholder="חיפוש מגדל…"
-              className="field-control h-9 w-full rounded-md bg-surface ps-9 pe-3 text-sm text-ink shadow-card ring-1 ring-inset ring-border-strong outline-none transition-colors duration-150 placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/40"
-            />
-          </div>
+          <SearchBox value={search} onChange={onSearchChange} label="חיפוש מגדל" placeholder="חיפוש מגדל…" />
         </div>
       )}
 
