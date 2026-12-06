@@ -112,14 +112,15 @@ export function OrderProductList({
       <ul className="@container">
         {families.map((family, familyIndex) => {
           const isOpen = expandedIds.has(family.familyId);
-          // How many varieties in this family already carry a quantity. Shown
-          // as a chip on the collapsed row so a user scrolling a long catalog
-          // can see what they've already filled in without opening every
-          // family to check — previously the only way to find your own entries
-          // was to expand each one in turn.
-          const filledCount = family.varieties.filter(
-            (variety) => Number(variety.pallets) > 0,
-          ).length;
+          // Whether any variety in this family already carries a quantity. Its
+          // row is then highlighted in the green of a sent row on בשם מגדל /
+          // בשם לקוח, so a user scrolling a long catalog can see what they've
+          // already filled in without opening every family to check —
+          // previously the only way to find your own entries was to expand
+          // each one in turn. A highlight rather than a count (James,
+          // 2026-12-06): the count chip it replaced said how many, which
+          // nobody needed.
+          const hasOrdered = family.varieties.some((variety) => Number(variety.pallets) > 0);
 
           return (
             <li
@@ -134,7 +135,11 @@ export function OrderProductList({
                 onClick={() => toggle(family.familyId)}
                 aria-expanded={isOpen}
                 className={`group flex w-full items-center gap-3 px-4 py-3 text-start transition-colors duration-200 ${
-                  isOpen ? "bg-accent-soft/40" : "hover:bg-surface-muted"
+                  hasOrdered
+                    ? "bg-accent-soft shadow-[inset_-4px_0_0_var(--color-accent)]"
+                    : isOpen
+                      ? "bg-accent-soft/40"
+                      : "hover:bg-surface-muted"
                 }`}
               >
                 <ProductThumbnail imageUrl={family.imageUrl ?? null} />
@@ -147,12 +152,6 @@ export function OrderProductList({
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold">
                   {family.familyName}
                 </span>
-
-                {filledCount > 0 && (
-                  <span className="animate-pop-in shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-ink">
-                    {filledCount}
-                  </span>
-                )}
               </button>
 
               {/* Always rendered, height-animated by the CSS grid technique in

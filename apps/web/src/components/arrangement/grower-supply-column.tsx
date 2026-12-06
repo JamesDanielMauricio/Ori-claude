@@ -8,6 +8,7 @@ import {
   formatPallets,
   formatPickupTime,
   growerCarries,
+  growerMatchesSearch,
   type GrowerFamilyGroup,
   type GrowerSupply,
   listedFamilies,
@@ -24,9 +25,9 @@ import {
 // doesn't identify one, and the same variety from two growers is two
 // different lots with two different remaining balances.
 //
-// Collapsed by default and ordered by collection time, because the column's
-// first job is the roll-call — who is coming, when, and is anything of
-// theirs still unallocated.
+// Collapsed by default, because the column's first job is the roll-call —
+// who is coming, when, and is anything of theirs still unallocated. Ordered
+// by name (see buildBoard), so a grower is quick to find.
 
 export function GrowerSupplyColumn({
   growers,
@@ -40,6 +41,8 @@ export function GrowerSupplyColumn({
   showTruck = true,
   filterVariety,
   onClearFilter,
+  search,
+  onSearchChange,
 }: {
   growers: GrowerSupply[];
   selection: PickSelection | null;
@@ -73,22 +76,75 @@ export function GrowerSupplyColumn({
    */
   filterVariety?: { varietyId: string; varietyName: string } | null;
   onClearFilter?: () => void;
+  /**
+   * The text in the column's חיפוש מגדל… box (James, 2026-12-06), held by the
+   * screen beside `filterVariety`: narrows the list to the growers whose name
+   * contains it (growerMatchesSearch), together with the product filter. It
+   * only hides rows — what is selected or expanded stays as it was.
+   */
+  search: string;
+  onSearchChange: (search: string) => void;
 }) {
   // "Carry" means have supply of it (growerCarries) — a grower whose only line
   // for the variety is a blank 0 / 0 one did not bring it, and its card would
   // have nothing to show for it when opened.
-  const visibleGrowers = filterVariety
+  const withProduct = filterVariety
     ? growers.filter((grower) => growerCarries(grower, filterVariety.varietyId))
     : growers;
+  // Then the name search: the two narrow together.
+  const visibleGrowers = withProduct.filter((grower) => growerMatchesSearch(grower, search));
+  const searchText = search.trim();
+  const narrowed = filterVariety != null || searchText !== "";
 
   return (
-    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70">
+    // Side by side (from `lg`, arrangement.tsx's grid), this column scrolls on
+    // its own: capped at 70% of the screen's height like the list screens,
+    // with the title and filter pinned and only the list below them
+    // scrolling, so the wheel moves the column under the mouse rather than
+    // the whole page. Stacked on smaller screens, the page scrolls as before.
+    // `min-h-0` is what lets the list shrink to fit under the cap (a flex
+    // item will not go below its content's height without it).
+    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">מגדלים</h2>
+        {/* "X מתוך Y" while the product filter or the search narrows the
+            list. One string (or number) in its own element, so a translated
+            page still gets each new count written in whole (see GrowerRow). */}
         <span className="text-xs text-ink-muted">
-          {filterVariety ? `${visibleGrowers.length} מתוך ${growers.length}` : growers.length}
+          {narrowed ? `${visibleGrowers.length} מתוך ${growers.length}` : growers.length}
         </span>
       </header>
+
+      {/* The name search: narrows the list as you type, together with the
+          product filter below. Pinned with the title, outside the scrolling
+          list, so it never scrolls away. Not shown on a day with no growers —
+          there is no one to look for. Esc empties it, as does the browser's
+          own × on a search box. `field-control` makes its text 16px on touch
+          screens, so an iPhone doesn't zoom the page in when it's tapped
+          (globals.css). */}
+      {growers.length > 0 && (
+        <div className="border-b border-border px-3 py-2">
+          <div className="relative">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-ink-subtle"
+            >
+              <Icon name="search" className="h-4 w-4" />
+            </span>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") onSearchChange("");
+              }}
+              aria-label="חיפוש מגדל"
+              placeholder="חיפוש מגדל…"
+              className="field-control h-9 w-full rounded-md bg-surface ps-9 pe-3 text-sm text-ink shadow-card ring-1 ring-inset ring-border-strong outline-none transition-colors duration-150 placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/40"
+            />
+          </div>
+        </div>
+      )}
 
       {/* The active filter, named and clearable — a silently shortened list
           would read as "today has fewer growers than it does." */}
@@ -107,31 +163,39 @@ export function GrowerSupplyColumn({
         </div>
       )}
 
-      {growers.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-ink-muted">אין היצע רשום עדיין.</p>
-      ) : visibleGrowers.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-ink-muted">
-          אף מגדל לא הביא את {filterVariety?.varietyName}.
-        </p>
-      ) : (
-        <ul>
-          {visibleGrowers.map((grower, index) => (
-            <GrowerRow
-              key={grower.growerId}
-              grower={grower}
-              index={index}
-              selection={selection}
-              expanded={expandedId === grower.growerId}
-              onToggle={() => onToggle(grower.growerId)}
-              onSelect={onSelect}
-              onEditPick={onEditPick}
-              onToggleTruck={onToggleTruck}
-              toggleTruckDisabled={toggleTruckDisabled}
-              showTruck={showTruck}
-            />
-          ))}
-        </ul>
-      )}
+      <div className="lg:min-h-0 lg:overflow-y-auto">
+        {growers.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-ink-muted">אין היצע רשום עדיין.</p>
+        ) : withProduct.length === 0 ? (
+          // This message and the no-match one below are each ONE string, on
+          // purpose. React reuses the same <p> when one turns into the other
+          // (a search with no match, then a product nobody brought, then back
+          // again), and on a page Chrome has translated, a message split into
+          // pieces crashes the screen at that swap (see GrowerRow).
+          <p className="px-5 py-8 text-center text-sm text-ink-muted">{`אף מגדל לא הביא את ${filterVariety?.varietyName}.`}</p>
+        ) : visibleGrowers.length === 0 ? (
+          // It also changes with every key typed (see above).
+          <p className="px-5 py-8 text-center text-sm text-ink-muted">{`אין תוצאות עבור "${searchText}"`}</p>
+        ) : (
+          <ul>
+            {visibleGrowers.map((grower, index) => (
+              <GrowerRow
+                key={grower.growerId}
+                grower={grower}
+                index={index}
+                selection={selection}
+                expanded={expandedId === grower.growerId}
+                onToggle={() => onToggle(grower.growerId)}
+                onSelect={onSelect}
+                onEditPick={onEditPick}
+                onToggleTruck={onToggleTruck}
+                toggleTruckDisabled={toggleTruckDisabled}
+                showTruck={showTruck}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
