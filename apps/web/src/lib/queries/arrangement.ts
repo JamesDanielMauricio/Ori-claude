@@ -163,7 +163,7 @@ export const arrangementQueries = {
   //
   // The redesign added four fields to this same tree rather than a second
   // query for any of them: pick/order `status` (the cards' state chips),
-  // `pickup_time` (the growers column is ordered by collection time),
+  // `pickup_time` (shown on each grower's row in the growers column),
   // per-line `comment` (shown under the line it belongs to, as in the
   // reference), and the family's `image_url` (migration 0036) for the
   // product photos. All are columns on rows already being fetched, so the

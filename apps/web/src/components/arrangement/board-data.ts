@@ -562,13 +562,15 @@ export function buildBoard({
     // column with empty rows. Who was *asked* for produce is the Shop
     // screen's subject; this column is about who actually has some.
     .filter((grower) => grower.families.length > 0)
-    // By collection time, because that is the order the day physically
-    // happens in — a grower collected at 12:00 is loaded before one at
-    // 16:00. Rows with no time sort last rather than to the top.
+    // By name, in Hebrew order (James, 2026-12-06), so a grower is found
+    // where the eye looks for them — the same order as בשם מגדל and סידור
+    // לפי מוצרים. It used to be collection time; each row still shows its
+    // pickup time. Two growers with the same name keep a fixed order (by
+    // id), so they don't swap places when the board refreshes.
     .sort(
       (a, b) =>
-        (a.pickupTime ?? "99").localeCompare(b.pickupTime ?? "99") ||
-        a.growerName.localeCompare(b.growerName, "he"),
+        a.growerName.localeCompare(b.growerName, "he") ||
+        (a.growerId < b.growerId ? -1 : a.growerId > b.growerId ? 1 : 0),
     );
 
   // ---- customers column -------------------------------------------------
@@ -721,6 +723,17 @@ export function growerCarries(grower: GrowerSupply, varietyId: string): boolean 
   return grower.families.some((family) =>
     family.lines.some((line) => line.varietyId === varietyId && hasSupply(line)),
   );
+}
+
+/**
+ * The growers column's חיפוש מגדל… box (James, 2026-12-06): a grower matches
+ * when their name contains the search anywhere, ignoring letter case and the
+ * spaces around it — the rule of the same box on בשם מגדל. An empty or
+ * spaces-only search matches everyone.
+ */
+export function growerMatchesSearch(grower: Pick<GrowerSupply, "growerName">, search: string): boolean {
+  const needle = search.trim().toLocaleLowerCase("he");
+  return grower.growerName.toLocaleLowerCase("he").includes(needle);
 }
 
 /**

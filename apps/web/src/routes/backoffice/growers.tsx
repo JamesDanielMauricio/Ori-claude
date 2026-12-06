@@ -436,6 +436,26 @@ export default function GrowersPage() {
       ),
     },
     {
+      key: "inSeason",
+      label: "מוצרים בעונה",
+      render: (row) => (
+        <CellChipList
+          items={(growerProductsQuery.data?.get(row.id) ?? []).map(
+            (id) => varietyLabelById.get(id) ?? id,
+          )}
+          emptyLabel="אין מוצרים בעונה"
+        />
+      ),
+      renderEdit: () => (
+        <ProductMultiSelectCell
+          label="מוצרים בעונה"
+          families={catalogFamilies}
+          selectedIds={form.productVarietyIds}
+          onToggle={toggleProduct}
+        />
+      ),
+    },
+    {
       key: "pickup",
       label: "שעת איסוף",
       render: (row) => row.default_pickup_time || "—",
@@ -533,26 +553,6 @@ export default function GrowersPage() {
       ),
     },
     ...detailColumns.afterContact,
-    {
-      key: "inSeason",
-      label: "מוצרים בעונה",
-      render: (row) => (
-        <CellChipList
-          items={(growerProductsQuery.data?.get(row.id) ?? []).map(
-            (id) => varietyLabelById.get(id) ?? id,
-          )}
-          emptyLabel="אין מוצרים בעונה"
-        />
-      ),
-      renderEdit: () => (
-        <ProductMultiSelectCell
-          label="מוצרים בעונה"
-          families={catalogFamilies}
-          selectedIds={form.productVarietyIds}
-          onToggle={toggleProduct}
-        />
-      ),
-    },
     {
       key: "created",
       label: "נוצר",
