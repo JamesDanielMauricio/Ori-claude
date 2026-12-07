@@ -222,15 +222,15 @@ export function CustomerDemandBoard({
                 {/* The name search (James, 2026-12-06): right under the rule,
                     narrowing only the cards below it, so a distributor finds
                     the customer to offer the product to without scrolling past
-                    everyone trading today. About one card wide (full width on
-                    a phone). Esc and the browser's × empty it (SearchBox). */}
+                    everyone trading today. As wide as the board, lined up with
+                    the cards under it (James, 2026-12-07). Esc and the
+                    browser's × empty it (SearchBox). */}
                 <div className="px-4 pt-3">
                   <SearchBox
                     value={search}
                     onChange={onSearchChange}
                     label="חיפוש לקוח"
                     placeholder="חיפוש לקוח…"
-                    className="max-w-sm"
                   />
                 </div>
 
