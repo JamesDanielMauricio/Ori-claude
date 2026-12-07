@@ -32,22 +32,57 @@ function familyHeaders() {
   );
 }
 
+// Each product (variety) row: its classes, and the text a person reads on it.
+function varietyRows() {
+  const html = renderToStaticMarkup(<OrderProductList families={families} editable />);
+  return [...html.matchAll(/<li class="(flex flex-wrap[^"]*)">([\s\S]*?)<\/li>/g)].map(
+    ([, classes = "", inner = ""]) => ({ classes: classes.split(/\s+/), text: inner.replace(/<[^>]+>/g, "") }),
+  );
+}
+
+// Any shadow class: the highlight once carried a 4px accent bar on its edge
+// as an inset shadow, which James asked to remove (2026-12-07).
+const hasShadow = (classes: string[] | undefined) => (classes ?? []).some((name) => name.startsWith("shadow-"));
+
 // James, 2026-12-06: no count of filled products on a family's row any more;
-// a family with something on it is highlighted green instead, in the same
-// green as a sent row on בשם מגדל / בשם לקוח.
+// a family with something on it is highlighted green instead. 2026-12-07: the
+// green background only, without the bar along its edge.
 describe("OrderProductList family rows", () => {
-  it("highlights a family with something on the order in the sent-row green", () => {
+  it("highlights a family with something on the order in green, with no bar along its edge", () => {
     const [pineapple] = familyHeaders();
-    expect(pineapple?.classes).toEqual(expect.arrayContaining(["bg-accent-soft", "shadow-[inset_-4px_0_0_var(--color-accent)]"]));
+    expect(pineapple?.classes).toContain("bg-accent-soft");
+    expect(hasShadow(pineapple?.classes)).toBe(false);
   });
 
   it("leaves a family with nothing on the order plain", () => {
     const [, peach] = familyHeaders();
     expect(peach?.classes).not.toContain("bg-accent-soft");
-    expect(peach?.classes).not.toContain("shadow-[inset_-4px_0_0_var(--color-accent)]");
+    expect(hasShadow(peach?.classes)).toBe(false);
   });
 
   it("shows no count on a family's row, only its name", () => {
     expect(familyHeaders().map((header) => header.text)).toEqual(["אננס", "אפרסק"]);
+  });
+});
+
+// James, 2026-12-07: each product with a quantity on the order is highlighted
+// too, in the family row's green, so an opened family shows which of its
+// products are filled in.
+describe("OrderProductList product rows", () => {
+  const highlighted = (name: string) => varietyRows().find((row) => row.text.includes(name))?.classes.includes("bg-accent-soft");
+
+  it("highlights each product with a quantity, a fraction included", () => {
+    expect(highlighted("קווין")).toBe(true);
+    expect(highlighted("אננס ישראלי")).toBe(true);
+  });
+
+  it("leaves a product at 0 or with an empty box plain, even in a highlighted family", () => {
+    expect(highlighted("מיני")).toBe(false);
+    expect(highlighted("ענבר")).toBe(false);
+    expect(highlighted("פלטפרוקס")).toBe(false);
+  });
+
+  it("draws no bar along a product row's edge", () => {
+    expect(varietyRows().some((row) => hasShadow(row.classes))).toBe(false);
   });
 });
