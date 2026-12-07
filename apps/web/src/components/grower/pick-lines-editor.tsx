@@ -139,12 +139,22 @@ function NumberCell({
   );
 }
 
+// Whether a variety holds stock: a pick (נקטף) or a leftover (עודף) above 0,
+// the same quantity test reviewFamilies applies below (a comment alone
+// doesn't count). A carried-over leftover (migration 0050) is real supply the
+// distributor can arrange from, exactly like a fresh pick, so a variety
+// holding only leftover is not an empty one. Read from the draft, so it
+// follows typing instead of waiting for a save.
+function holdsStock(variety: Pick<PickFamilyVariety, "pallets" | "leftover">): boolean {
+  return Number(variety.pallets || 0) > 0 || Number(variety.leftover || 0) > 0;
+}
+
 // One variety's row. Memoized, and given only primitives and the editor's
 // stable `updateLine`: the editor re-renders on every keystroke, and every
 // family's rows stay mounted (see the accordion note below), so without it
 // each digit re-rendered every row of a grower's in-season list — hundreds —
-// to change one.
-const PickVarietyRow = memo(function PickVarietyRow({
+// to change one. Exported for its test only.
+export const PickVarietyRow = memo(function PickVarietyRow({
   locked,
   onUpdate,
   ...variety
@@ -152,8 +162,15 @@ const PickVarietyRow = memo(function PickVarietyRow({
   locked: boolean;
   onUpdate: (id: string, patch: Partial<DraftLine>) => void;
 }) {
+  // A row holding stock is highlighted in its family row's green (James,
+  // 2026-12-07), so an opened family shows at a glance which of its
+  // products hold stock — the family's green says only that one does.
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 px-4 py-3 last:border-b-0">
+    <li
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 px-4 py-3 last:border-b-0 ${
+        holdsStock(variety) ? "bg-accent-soft" : ""
+      }`}
+    >
       {/* `w-full` in the narrow layout takes a whole flex
           line, which pushes the inputs down to their own
           row. Measured at 375px, sharing the line left this
@@ -538,23 +555,17 @@ export function PickLinesEditor({
       <div className="flex flex-col gap-3">
         {families.map((family) => {
           const expanded = expandedFamilyIds.has(family.familyId);
-          // Whether any variety in this family already carries a pick or a
-          // leftover. Its row is then highlighted in the green of a sent row
-          // on בשם מגדל / בשם לקוח, so anyone scrolling a long list can see
-          // which families hold stock without opening each one — the same
-          // highlight, for the same reason, as OrderProductList's
-          // `hasOrdered`. A highlight rather than a count (James, 2026-12-06):
-          // the count chip it replaced said how many, which nobody needed. It
-          // reads the draft, so it follows typing instead of waiting for a save.
-          //
-          // נקטף or עודף, the same quantity test reviewFamilies applies below
-          // (a comment alone doesn't count here). A carried-over leftover
-          // (migration 0050) is real supply the distributor can arrange from,
-          // exactly like a fresh pick, so a family holding only leftover is not
-          // an empty one.
-          const hasStock = family.varieties.some(
-            (variety) => Number(variety.pallets || 0) > 0 || Number(variety.leftover || 0) > 0,
-          );
+          // Whether any variety in this family holds stock (holdsStock above:
+          // a pick or a leftover). Its row is then highlighted green, so
+          // anyone scrolling a long list can see which families hold stock
+          // without opening each one — the same highlight, for the same
+          // reason, as OrderProductList's `hasOrdered`. A highlight rather
+          // than a count (James, 2026-12-06): the count chip it replaced said
+          // how many, which nobody needed. The green background only: the
+          // accent bar it first carried along its edge, borrowed from a sent
+          // row on בשם מגדל / בשם לקוח, came off at James's request
+          // (2026-12-07).
+          const hasStock = family.varieties.some(holdsStock);
           return (
             <div
               key={family.familyId}
@@ -578,7 +589,7 @@ export function PickLinesEditor({
                 aria-expanded={expanded}
                 className={`group flex w-full items-center gap-2.5 px-4 py-3 text-start transition-colors duration-200 ${
                   hasStock
-                    ? "bg-accent-soft shadow-[inset_-4px_0_0_var(--color-accent)]"
+                    ? "bg-accent-soft"
                     : "bg-surface-muted/50 hover:bg-surface-muted"
                 } ${expanded ? "border-b border-border/70" : ""}`}
               >

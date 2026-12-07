@@ -113,13 +113,14 @@ export function OrderProductList({
         {families.map((family, familyIndex) => {
           const isOpen = expandedIds.has(family.familyId);
           // Whether any variety in this family already carries a quantity. Its
-          // row is then highlighted in the green of a sent row on בשם מגדל /
-          // בשם לקוח, so a user scrolling a long catalog can see what they've
-          // already filled in without opening every family to check —
-          // previously the only way to find your own entries was to expand
-          // each one in turn. A highlight rather than a count (James,
-          // 2026-12-06): the count chip it replaced said how many, which
-          // nobody needed.
+          // row is then highlighted green, so a user scrolling a long catalog
+          // can see what they've already filled in without opening every
+          // family to check — previously the only way to find your own
+          // entries was to expand each one in turn. A highlight rather than a
+          // count (James, 2026-12-06): the count chip it replaced said how
+          // many, which nobody needed. The green background only: the accent
+          // bar it first carried along its edge, borrowed from a sent row on
+          // בשם מגדל / בשם לקוח, came off at James's request (2026-12-07).
           const hasOrdered = family.varieties.some((variety) => Number(variety.pallets) > 0);
 
           return (
@@ -136,7 +137,7 @@ export function OrderProductList({
                 aria-expanded={isOpen}
                 className={`group flex w-full items-center gap-3 px-4 py-3 text-start transition-colors duration-200 ${
                   hasOrdered
-                    ? "bg-accent-soft shadow-[inset_-4px_0_0_var(--color-accent)]"
+                    ? "bg-accent-soft"
                     : isOpen
                       ? "bg-accent-soft/40"
                       : "hover:bg-surface-muted"
@@ -230,8 +231,19 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   const preferredGrowerText = preferredGrower
     ? `${PREFERRED_GROWER_LABEL}: ${preferredGrower}`
     : undefined;
+  // A product with a quantity on the order is highlighted in its family
+  // row's green (James, 2026-12-07), so an opened family shows at a glance
+  // which of its products are filled in — the family's green says only that
+  // one is. It reads the typed box, so it follows typing. No hover colour on
+  // a highlighted row: the hover's lighter surface would wipe the green out
+  // from under the pointer.
+  const hasQuantity = Number(variety.pallets || 0) > 0;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 hover:bg-surface">
+    <li
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 ${
+        hasQuantity ? "bg-accent-soft" : "hover:bg-surface"
+      }`}
+    >
       {/* `w-full` in the narrow layout takes a whole flex
           line, so the quantity control and comment button
           drop underneath the name instead of competing with
