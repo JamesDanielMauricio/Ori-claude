@@ -97,6 +97,18 @@ describe("CustomerDemandBoard: the חיפוש לקוח… box", () => {
     expect(html).toContain('placeholder="חיפוש לקוח…"');
   });
 
+  // James, 2026-12-07: the box fills the board's width, like the cards under
+  // it, instead of stopping at about one card wide.
+  it("fills the width: the box's wrapper has no max-width cap", () => {
+    const html = render();
+    const box = html.indexOf('aria-label="חיפוש לקוח"');
+    const wrapperAt = html.lastIndexOf('<div class="relative', box);
+    const wrapperClass = /^<div class="([^"]*)"/.exec(html.slice(wrapperAt))?.[1];
+    expect(wrapperAt).toBeGreaterThan(html.indexOf(RULE));
+    expect(wrapperClass).toBeDefined();
+    expect(wrapperClass).not.toMatch(/(^|\s)max-w-/);
+  });
+
   it("narrows only the cards below the rule; both customers above stay, matching or not", () => {
     const { above, below } = split(render({ search: "אבר" }));
     expect(above).toEqual(["אברהם שיווק", "גולן פירות"]);
