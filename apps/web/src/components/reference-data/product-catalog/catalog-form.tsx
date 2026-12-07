@@ -23,10 +23,11 @@ export interface FormState {
   noOverbooking: string;
   highlightPriceFluctuations: boolean;
   isSeasonalAvailable: boolean;
-  // Empty string counts as 0: no new orders (migration 0114), though whoever
-  // already ordered the product still sees it (0115; see product-variety.ts's
-  // schema comment). Kept as a string here for the same reason every other
-  // numeric form field is: an <input> can't hold `null`.
+  // Empty string counts as 0: no new orders from customers (migration 0114),
+  // though whoever already ordered the product still sees it (0115) and the
+  // office sees it for every customer (0116; see product-variety.ts's schema
+  // comment). Kept as a string here for the same reason every other numeric
+  // form field is: an <input> can't hold `null`.
   numberOfOrdersPerCustomer: string;
   // The variety's picture link (migration 0094), "" for none. A newly picked
   // file is held apart (useVarietyPhoto) and uploaded on save.
