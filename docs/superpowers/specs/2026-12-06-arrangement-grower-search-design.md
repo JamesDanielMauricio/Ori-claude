@@ -5,6 +5,10 @@
 the same day's other changes (the Growers screen's column order; the סידור panes scrolling on their
 own; family rows green instead of a count).
 
+**Superseded in part (2026-12-06):** later the same day James asked for the box as a dropdown
+(approach B, §5), which replaced the narrowing — see `2026-12-06-arrangement-grower-dropdown-design.md`.
+The alphabetical order stays as designed here.
+
 ## 1. Why
 
 James (2026-12-06), about the סידור screen's right-hand growers column: growers should be "sorted

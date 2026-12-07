@@ -1633,9 +1633,10 @@ describe("customer ordering module", () => {
 
   // James, 2026-12-01, from the client: a product whose מקס' הזמנות ללקוח is 0
   // or empty takes no new orders (migration 0114), but the customers who already
-  // ordered it keep seeing it, and so does the office for them, so it stays on
-  // the arrangement; and changing a number to 0 deletes nothing (migration 0115).
-  describe("a product with no order limit (migrations 0114, 0115)", () => {
+  // ordered it keep seeing it, so it stays on the arrangement; and changing a
+  // number to 0 deletes nothing (migration 0115). James, 2026-12-07: the office
+  // sees it for every customer, and may order it for them (migration 0116).
+  describe("a product with no order limit (migrations 0114, 0115, 0116)", () => {
     // The 0072 test's three helpers, bound to one day and one customer.
     function helpersFor(dayId: string, customerCompanyId: string) {
       return {
@@ -1693,7 +1694,7 @@ describe("customer ordering module", () => {
       return row!;
     }
 
-    it("get_orderable_catalog_for_customer and submit_order (migration 0115): a product whose limit is 0 or empty is listed only to an order that already has it with pallets; its customer may keep or lower that line but not raise it, no one else can order it, and staff still can through the API", async () => {
+    it("get_orderable_catalog_for_customer and submit_order (migrations 0115, 0116): a product whose limit is 0 or empty is listed to a customer only when their order already has it with pallets, and to the office for every customer; its customer may keep or lower that line but not raise it, no other customer can order it, and the office can", async () => {
       const limited = await createTestGrowerWithProduct();
       cleanupFns.push(() => deleteTestGrowerWithProduct(limited));
       const zero = await createTestGrowerWithProduct({ numberOfOrdersPerCustomer: 0 });
@@ -1716,15 +1717,21 @@ describe("customer ordering module", () => {
       const mine = helpersFor(day.id, orderer.companyId);
       const theirs = helpersFor(day.id, other.companyId);
 
-      for (const list of [await mine.listed(ordererClient), await mine.listed(admin.client, orderer.companyId)]) {
+      // A customer's own list (0115): only what their order already has with pallets.
+      const ownList = await mine.listed(ordererClient);
+      expect(ownList).toContain(limited.varietyId);
+      expect(ownList).toContain(zero.varietyId);
+      expect(ownList).not.toContain(empty.varietyId);
+      const otherOwnList = await theirs.listed(otherClient);
+      expect(otherOwnList).toContain(limited.varietyId);
+      expect(otherOwnList).not.toContain(zero.varietyId);
+      expect(otherOwnList).not.toContain(empty.varietyId);
+      // The office's list for either customer ignores the limit (0116): it is
+      // where the office orders for them (בשם לקוח, the arrangement's pencil popup).
+      for (const list of [await mine.listed(admin.client, orderer.companyId), await theirs.listed(admin.client, other.companyId)]) {
         expect(list).toContain(limited.varietyId);
         expect(list).toContain(zero.varietyId);
-        expect(list).not.toContain(empty.varietyId);
-      }
-      for (const list of [await theirs.listed(otherClient), await theirs.listed(admin.client, other.companyId)]) {
-        expect(list).toContain(limited.varietyId);
-        expect(list).not.toContain(zero.varietyId);
-        expect(list).not.toContain(empty.varietyId);
+        expect(list).toContain(empty.varietyId);
       }
 
       // Its customer may keep the line or lower it…

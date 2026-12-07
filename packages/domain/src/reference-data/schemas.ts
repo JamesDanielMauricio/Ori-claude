@@ -176,10 +176,12 @@ export const saveProductInputSchema = z.object({
   highlightPriceFluctuations: z.boolean(),
   isSeasonalAvailable: z.boolean(),
   // The customer order screen's per-line ceiling (migration 0042). 0 or null
-  // (an empty box) means no new orders (migration 0114): only an order that
-  // already has the product with pallets still lists it, and changing it to 0
-  // deletes nothing (migration 0115). The only per-customer limit: a separate
-  // cap for one customer was removed (migration 0087).
+  // (an empty box) means no new orders from customers (migration 0114): a
+  // customer's list shows the product only when their order already has it
+  // with pallets, and changing it to 0 deletes nothing (migration 0115); the
+  // office's lists show it for every customer (migration 0116). The only
+  // per-customer limit: a separate cap for one customer was removed (migration
+  // 0087).
   numberOfOrdersPerCustomer: z.number().int().min(0).nullable(),
   // Required when updating (the version the client last read); ignored by
   // the function on create. Null only ever legitimately occurs on create.

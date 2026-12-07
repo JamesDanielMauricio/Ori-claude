@@ -27,8 +27,9 @@ export { parkOpenTradingDay, restoreParkedTradingDay } from "./trading-day-slot"
 
 // The order limit (מקס' הזמנות ללקוח) a test product gets unless a test says
 // otherwise. Since migration 0114 a product whose limit is 0 or empty takes no
-// new orders and is listed only to an order that already has it with pallets
-// (0115), so a fixture left empty would vanish from every shop a test builds.
+// new orders from customers and is listed to a customer only when their order
+// already has it with pallets (0115), so a fixture left empty would vanish from
+// every customer's shop a test builds (the office's lists still show it, 0116).
 // 9999 is the most one order line can hold (0109), so it never limits a test:
 // the stock is what does, as before.
 export const ORDERABLE_TEST_LIMIT = 9999;

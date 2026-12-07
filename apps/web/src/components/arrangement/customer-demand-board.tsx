@@ -9,6 +9,7 @@ import { limitToOneDecimal } from "@/lib/pallet-input";
 
 import {
   allocationFor,
+  customerMatchesSearch,
   formatPallets,
   splitCustomersByVariety,
   type CustomerDemand,
@@ -17,6 +18,7 @@ import {
   type PickSelection,
   type SelectedPickLine,
 } from "./board-data";
+import { SearchBox } from "./search-box";
 
 // The reference design's left-hand area: every customer's order as its own
 // card, split by a dashed rule into those who ordered the selected product
@@ -74,6 +76,8 @@ export function CustomerDemandBoard({
   onArrange,
   onSave,
   onDelete,
+  search,
+  onSearchChange,
 }: {
   customers: CustomerDemand[];
   selection: PickSelection | null;
@@ -97,12 +101,36 @@ export function CustomerDemandBoard({
   onArrange: (request: ArrangeRequest) => Promise<boolean>;
   onSave: (patch: AllocationPatch) => Promise<boolean>;
   onDelete: (recordId: string) => void;
+  /**
+   * The text in the חיפוש לקוח… box under the "לא הזמינו את המוצר הנבחר" rule
+   * (James, 2026-12-06), held by the screen: narrows the customers below the
+   * rule to those whose name contains it (customerMatchesSearch). The ones
+   * above the rule are never hidden.
+   */
+  search: string;
+  onSearchChange: (search: string) => void;
 }) {
   const { ordering, other } = splitCustomersByVariety(
     customers,
     selection?.varietyId ?? null,
     promoted,
   );
+  // Only the lower group is searched: it is the long one (everyone trading
+  // today), and the place a distributor goes to offer the product to someone.
+  const visibleOther = other.filter((customer) => customerMatchesSearch(customer, search));
+  const searchText = search.trim();
+  // `other` is only ever filled while a product is selected, which is also the
+  // only time the box shows.
+  const narrowed = other.length > 0 && searchText !== "";
+  // Nothing below matches, but + has already moved up someone the search found
+  // (James, 2026-12-06): say so, rather than "אין תוצאות", which read as if
+  // that customer had gone. Someone above because they ordered the product was
+  // never moved, so they don't count.
+  const allFoundMovedUp =
+    visibleOther.length === 0 &&
+    ordering.some(
+      (customer) => promoted.has(customer.customerId) && customerMatchesSearch(customer, search),
+    );
 
   const shared = {
     selection,
@@ -131,8 +159,14 @@ export function CustomerDemandBoard({
         {/* Counts what is on screen, not what came back from the query — the
             two differ while nothing is selected, because customers who
             ordered nothing are held back until there is a product to offer
-            them. */}
-        <span className="text-xs text-ink-muted">{ordering.length + other.length}</span>
+            them — and reads "X מתוך Y" while the search below the rule hides
+            some. One string (or number) in its own element, so a translated
+            page still gets each new count written in whole. */}
+        <span className="text-xs text-ink-muted">
+          {narrowed
+            ? `${ordering.length + visibleOther.length} מתוך ${ordering.length + other.length}`
+            : ordering.length + other.length}
+        </span>
       </header>
 
       <div className="lg:min-h-0 lg:overflow-y-auto">
@@ -185,18 +219,42 @@ export function CustomerDemandBoard({
                   />
                 </div>
 
-                <div className="grid gap-4 p-4 xl:grid-cols-2">
-                  {other.map((customer, index) => (
-                    <CustomerCard
-                      key={customer.customerId}
-                      {...shared}
-                      customer={customer}
-                      index={index}
-                      section="other"
-                      promoted={false}
-                    />
-                  ))}
+                {/* The name search (James, 2026-12-06): right under the rule,
+                    narrowing only the cards below it, so a distributor finds
+                    the customer to offer the product to without scrolling past
+                    everyone trading today. About one card wide (full width on
+                    a phone). Esc and the browser's × empty it (SearchBox). */}
+                <div className="px-4 pt-3">
+                  <SearchBox
+                    value={search}
+                    onChange={onSearchChange}
+                    label="חיפוש לקוח"
+                    placeholder="חיפוש לקוח…"
+                    className="max-w-sm"
+                  />
                 </div>
+
+                {visibleOther.length === 0 ? (
+                  // One string in its own element, whichever of the two it is:
+                  // it changes with every key typed, and a translated page
+                  // must get it written in whole.
+                  <p className="px-5 py-8 text-center text-sm text-ink-muted">
+                    {allFoundMovedUp ? "כל מי שנמצא הועבר מעל הקו" : `אין תוצאות עבור "${searchText}"`}
+                  </p>
+                ) : (
+                  <div className="grid gap-4 p-4 xl:grid-cols-2">
+                    {visibleOther.map((customer, index) => (
+                      <CustomerCard
+                        key={customer.customerId}
+                        {...shared}
+                        customer={customer}
+                        index={index}
+                        section="other"
+                        promoted={false}
+                      />
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </>
