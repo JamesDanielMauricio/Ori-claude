@@ -329,10 +329,11 @@ export function buildVarietyColumns({
       label: "מקס' הזמנות ללקוח",
       // The customer order screen's dropdown (order-product-list.tsx) reads
       // this as its own ceiling — never applied to a backoffice
-      // on-behalf-of edit, where staff may deliberately exceed it. 0 or
-      // empty means no new orders (migration 0114): only a customer who
-      // already ordered the product still sees it (migration 0115), so an
-      // empty box shows as 0.
+      // on-behalf-of edit, where staff may deliberately exceed it. 0 and
+      // empty mean the same, so an empty box shows as 0: no new orders from
+      // customers (migration 0114) — only a customer who already ordered the
+      // product still sees it (migration 0115), while the office's lists show
+      // it for every customer (migration 0116).
       render: (row) => row.number_of_orders_per_customer ?? 0,
       renderEdit: () => (
         <input

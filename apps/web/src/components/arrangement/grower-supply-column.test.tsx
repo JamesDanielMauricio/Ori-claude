@@ -60,71 +60,68 @@ function render(
       onSelect={noop}
       onEditPick={noop}
       onToggleTruck={noop}
-      search=""
-      onSearchChange={noop}
       {...overrides}
     />,
   );
 }
 
-// James, 2026-12-06: a small חיפוש מגדל… box at the top of the סידור growers
-// column narrows the list as you type, together with the product filter.
-describe("GrowerSupplyColumn's grower search", () => {
-  it("shows every grower and an empty search box, with the plain count", () => {
+// James, 2026-12-06: the חיפוש מגדל… box at the top of the סידור growers column
+// is a dropdown. It suggests growers and jumps to the one chosen, and the
+// column itself keeps every grower; only a product clicked on a customer's
+// card still narrows it. The dropdown is tested in grower-finder.test.tsx, and
+// keys, clicks and the jump in the real browser (the arrangement screen check).
+describe("GrowerSupplyColumn with the חיפוש מגדל… dropdown", () => {
+  it("lists every grower, in the order given, under the dropdown box, with the plain count", () => {
     const markup = render();
-    expect(markup).toContain("אברהמי אהוד");
-    expect(markup).toContain("גולדי");
-    expect(markup).toContain("תמר");
+    const at = ["אברהמי אהוד", "גולדי", "תמר"].map((name) => markup.indexOf(name));
+    expect(at.every((index) => index > -1)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(markup).toContain('role="combobox"');
     expect(markup).toContain('placeholder="חיפוש מגדל…"');
-    expect(markup).toContain('aria-label="חיפוש מגדל"');
     expect(markup).not.toContain("מתוך");
   });
 
-  it("narrows the list to the names that contain the search, and counts X מתוך Y", () => {
-    const markup = render({ search: "אבר" });
-    expect(markup).toContain("אברהמי אהוד");
-    expect(markup).not.toContain("גולדי");
-    expect(markup).not.toContain("תמר");
-    expect(markup).toContain("1 מתוך 3");
-  });
-
-  it("applies the search and the product filter together", () => {
-    // "י" is in אברהמי אהוד and גולדי; לימון 100 is carried by גולדי and תמר.
-    // Only גולדי passes both.
-    const markup = render({ search: "י", filterVariety: lemon });
+  it("with a product clicked on a customer's card, lists only the growers who brought it, counted X מתוך Y", () => {
+    const markup = render({ filterVariety: lemon });
     expect(markup).toContain("גולדי");
+    expect(markup).toContain("תמר");
     expect(markup).not.toContain("אברהמי אהוד");
-    expect(markup).not.toContain("תמר");
-    expect(markup).toContain("1 מתוך 3");
+    expect(markup).toContain("2 מתוך 3");
   });
 
-  it("says so when no name matches, quoting the search without its spaces", () => {
-    expect(render({ search: " זזז " })).toContain("אין תוצאות עבור &quot;זזז&quot;");
+  // Chrome's "Translate this page" swaps every text node for <font> tags while
+  // React keeps pointing at the old nodes. This message changes in place when
+  // another product nobody brought is clicked: one string is rewritten whole,
+  // but loose pieces of text are removed one by one, and removing a piece the
+  // translator replaced crashes the screen. renderToString marks the seam
+  // between two neighbouring text nodes with <!-- -->, so a message written
+  // in one piece has none.
+  it("keeps the product filter's message when no grower brought the product, written in one piece", () => {
+    const html = render({ filterVariety: { varietyId: "v-none", varietyName: "שזיף" } }, renderToString);
+    expect(html).toContain(">אף מגדל לא הביא את שזיף.<");
   });
 
-  it("keeps the product filter's own message when that filter alone matches no one", () => {
-    const markup = render({ search: "אבר", filterVariety: { varietyId: "v-none", varietyName: "שזיף" } });
-    expect(markup).toContain("אף מגדל לא הביא את שזיף.");
-    expect(markup).not.toContain("אין תוצאות");
+  // A grower chosen in the dropdown gets the focus at the very top of the
+  // column's scrolling list, where an outline drawn outside the row is cut
+  // off and shows as a stray L. Drawn inside the row, it shows whole.
+  it("draws a row's focus ring inside the row, so the edge of the list can't cut it off", () => {
+    const toggles = render().match(/<button[^>]*aria-expanded="[^"]*"[^>]*>/g) ?? [];
+    expect(toggles).toHaveLength(3);
+    for (const tag of toggles) expect(tag).toContain("focus-visible:-outline-offset-2");
+  });
+
+  it("keeps everything in a row clear of that ring: room at the far end, where the pickup time sits", () => {
+    const classes = (render().match(/<button[^>]*aria-expanded="[^"]*"[^>]*>/g) ?? []).map(
+      (tag) => tag.match(/class="([^"]*)"/)?.[1]?.split(" ") ?? [],
+    );
+    expect(classes).toHaveLength(3);
+    for (const list of classes) expect(list).toContain("pe-2");
   });
 
   it("shows no search box on a day with no growers", () => {
     const markup = render({ growers: [] });
     expect(markup).toContain("אין היצע רשום עדיין.");
     expect(markup).not.toContain("חיפוש מגדל…");
-  });
-
-  // Chrome's "Translate this page" swaps every text node for <font> tags while
-  // React keeps pointing at the old nodes. The two messages take turns in the
-  // same <p>, so when one turns into the other React rewrites that <p>'s
-  // text: one string is rewritten whole, but loose pieces of text are removed
-  // one by one, and removing a piece the translator replaced crashes the
-  // screen. renderToString marks the seam between two neighbouring text
-  // nodes with <!-- -->, so a message written in one piece has none.
-  it("writes both empty-list messages as one piece of text each, so a translated page can swap them", () => {
-    const product = render({ search: "אבר", filterVariety: { varietyId: "v-none", varietyName: "שזיף" } }, renderToString);
-    expect(product).toContain("אף מגדל לא הביא את שזיף.");
-    expect(render({ search: " זזז " }, renderToString)).toContain("אין תוצאות עבור &quot;זזז&quot;");
   });
 
   it("puts the box above the scrolling list, so it stays in place", () => {

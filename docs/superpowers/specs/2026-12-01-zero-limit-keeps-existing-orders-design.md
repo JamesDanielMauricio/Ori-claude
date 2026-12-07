@@ -4,6 +4,10 @@
 migration (0115) + removing the Products-screen warning. Changes the 0114 design
 ([2026-12-01-zero-order-limit-hides-product-design.md](2026-12-01-zero-order-limit-hides-product-design.md)).
 
+**Changed 2026-12-07 (0116):** at James's request, the office's lists (בשם לקוח and the arrangement's pencil popup)
+show a 0 or empty product for every customer again, and the office may order it for them; customers keep this
+design's rule. See [2026-12-07-office-sees-zero-limit-products-design.md](2026-12-07-office-sees-zero-limit-products-design.md).
+
 ## What James asked (from the client)
 
 "When the distributor changes the 'number of orders per customer' to 0, those who already made an order can still
