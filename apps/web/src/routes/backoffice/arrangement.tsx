@@ -36,6 +36,7 @@ import { GrowerSupplyColumn } from "@/components/arrangement/grower-supply-colum
 import { PriceEditDialog } from "@/components/arrangement/price-edit-dialog";
 import { ProductStrip } from "@/components/arrangement/product-strip";
 import { ArrangementRecordsSection } from "@/components/arrangement/records-table";
+import { TruckConfirmDialog } from "@/components/arrangement/truck-confirm-dialog";
 import { OrderReminderConfirmDialog } from "@/components/reference-data/order-reminder-confirm-dialog";
 import { StatusPill } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -127,6 +128,9 @@ export default function ArrangementPage() {
   // a refetch the moment the editor saves — reading them back out of the
   // board afterwards would race that.
   const [pickDialogGrower, setPickDialogGrower] = useState<GrowerSupply | null>(null);
+  // The grower whose truck was pressed, waiting on TruckConfirmDialog
+  // (null = no question open). The truck itself never writes.
+  const [truckConfirmGrower, setTruckConfirmGrower] = useState<GrowerSupply | null>(null);
 
   // Customers the distributor has moved above the dashed rule with +, who
   // have no order line for the selected product yet.
@@ -625,7 +629,7 @@ export default function ArrangementPage() {
             setExpandedGrowerId((current) => (current === growerId ? null : growerId))
           }
           onEditPick={setPickDialogGrower}
-          onToggleTruck={(grower) => toggleTruckMutation.mutate(grower)}
+          onToggleTruck={setTruckConfirmGrower}
           toggleTruckDisabled={!editable || toggleTruckMutation.isPending}
           // Once the day has ended every pick is closed for good, so the
           // truck has nothing to say (see GrowerSupplyColumn).
@@ -696,6 +700,16 @@ export default function ArrangementPage() {
       />
 
       <PriceEditDialog varietyId={priceEditVarietyId} onClose={() => setPriceEditVarietyId(null)} />
+
+      <TruckConfirmDialog
+        grower={truckConfirmGrower}
+        pending={toggleTruckMutation.isPending}
+        onClose={() => setTruckConfirmGrower(null)}
+        onConfirm={(grower) => {
+          setTruckConfirmGrower(null);
+          toggleTruckMutation.mutate(grower);
+        }}
+      />
 
       <GrowerPickDialog
         pickId={pickDialogGrower?.pickId ?? null}

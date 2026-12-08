@@ -1,7 +1,7 @@
 import { COMPANY_DETAIL_MAX_LENGTH } from "@ori/domain/reference-data";
 
 import { inputClassName } from "@/components/reference-data/form-field";
-import type { RecordTableColumn } from "@/components/reference-data/record-table";
+import { EDIT_WIDTH, type RecordTableColumn } from "@/components/reference-data/record-table";
 
 import { taxAccountingLines, type CompanyDetailsForm, type CompanyDetailsRow } from "./company-details";
 
@@ -41,19 +41,19 @@ export function buildCompanyDetailColumns<Row extends CompanyDetailsRow>({
         key: "phone",
         label: "טלפון",
         render: (row) => (row.phone ? <span dir="ltr">{row.phone}</span> : "—"),
-        renderEdit: () => box("טלפון", "phone", { width: "w-36", ltr: true, tel: true }),
+        renderEdit: () => box("טלפון", "phone", { width: EDIT_WIDTH, ltr: true, tel: true }),
       },
       {
         key: "address",
         label: "כתובת",
         render: (row) => row.address_line || "—",
-        renderEdit: () => box("כתובת", "addressLine", { width: "w-full min-w-[12rem]" }),
+        renderEdit: () => box("כתובת", "addressLine", { width: EDIT_WIDTH }),
       },
       {
         key: "city",
         label: "יישוב",
         render: (row) => row.city || "—",
-        renderEdit: () => box("יישוב", "city", { width: "w-32" }),
+        renderEdit: () => box("יישוב", "city", { width: EDIT_WIDTH }),
       },
     ],
     afterContact: [
@@ -74,8 +74,8 @@ export function buildCompanyDetailColumns<Row extends CompanyDetailsRow>({
         },
         renderEdit: () => (
           <div className="flex flex-col gap-1.5">
-            {box("ח.פ.", "taxId", { width: "w-32", ltr: true })}
-            {box("מספר בהנה״ח", "accountingId", { width: "w-32", ltr: true })}
+            {box("ח.פ.", "taxId", { width: EDIT_WIDTH, ltr: true })}
+            {box("מספר בהנה״ח", "accountingId", { width: EDIT_WIDTH, ltr: true })}
           </div>
         ),
       },

@@ -1,5 +1,9 @@
+import { formatPriceByType } from "@ori/shared/price-type";
+import { useQuery } from "@tanstack/react-query";
+
 import { StatusPill } from "@/components/ui/card";
 import { ProductThumbnail } from "@/components/ui/product-thumbnail";
+import { arrangementQueries } from "@/lib/queries/arrangement";
 
 import { formatPallets, type BoardProduct, type SelectedPickLine } from "./board-data";
 
@@ -51,6 +55,20 @@ export function ProductStrip({
   selected: SelectedPickLine | null;
   onEditPrice: (varietyId: string) => void;
 }) {
+  // The variety's current price, shown beside "ערוך מחיר" (owner's request,
+  // 2026-12-09). The board's day data carries record prices only, never the
+  // variety's, so it is read the way PriceEditDialog reads it: the same
+  // query, which that dialog updates on save, so the figure here follows.
+  const priceQuery = useQuery(arrangementQueries.priceVariety(product?.varietyId ?? null));
+  const priceLabel = priceQuery.data
+    ? (formatPriceByType({
+        priceType: priceQuery.data.price_type,
+        price: priceQuery.data.price,
+        priceRangeFrom: priceQuery.data.price_range_from,
+        priceRangeTo: priceQuery.data.price_range_to,
+      }) ?? "—")
+    : "…";
+
   return (
     <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70">
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 px-5 py-4">
@@ -113,6 +131,15 @@ export function ProductStrip({
               </div>
             );
           })}
+
+          {product && (
+            <div role="group" aria-label="מחיר" className="min-w-[4.5rem]" title="המחיר הנוכחי של המוצר">
+              <p aria-hidden className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
+                מחיר
+              </p>
+              <p className="font-display mt-1 text-2xl leading-none text-ink">{priceLabel}</p>
+            </div>
+          )}
 
           {product && (
             <button

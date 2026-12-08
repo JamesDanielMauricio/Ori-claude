@@ -3,7 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
 
 import { checkboxClassName, inputClassName } from "@/components/reference-data/form-field";
-import type { RecordTableColumn } from "@/components/reference-data/record-table";
+import { EDIT_WIDTH, type RecordTableColumn } from "@/components/reference-data/record-table";
 import { StatusPill } from "@/components/ui/card";
 import { ProductThumbnail } from "@/components/ui/product-thumbnail";
 import { Select } from "@/components/ui/select";
@@ -36,10 +36,6 @@ export interface VarietyColumnsContext {
   saving: boolean;
   // מוצרים שנקטפו only — see ProductCatalogScreen's prop of the same name.
   stockByVariety?: ReadonlyMap<string, number> | undefined;
-  // The stock number becomes a button (the quick stock popup) for a variety in
-  // singleLineByVariety, but only when onEditStock is given (the live day).
-  singleLineByVariety?: ReadonlyMap<string, string> | undefined;
-  onEditStock?: ((pickLineId: string) => void) | undefined;
 }
 
 // The price boxes the chosen type uses (migration 0100): מספר one price,
@@ -58,7 +54,7 @@ function PriceEdit({
         type="number"
         step="0.01"
         aria-label="מחיר"
-        className={`${inputClassName} w-24`}
+        className={`${inputClassName} ${EDIT_WIDTH}`}
         value={form.price}
         onWheel={blockWheel}
         onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))}
@@ -73,7 +69,7 @@ function PriceEdit({
           step="0.01"
           aria-label="מחיר מ-"
           placeholder="מ-"
-          className={`${inputClassName} w-20`}
+          className={`${inputClassName} w-0 min-w-[3rem] flex-1`}
           value={form.priceRangeFrom}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -88,7 +84,7 @@ function PriceEdit({
           step="0.01"
           aria-label="מחיר עד"
           placeholder="עד"
-          className={`${inputClassName} w-20`}
+          className={`${inputClassName} w-0 min-w-[3rem] flex-1`}
           value={form.priceRangeTo}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -118,8 +114,6 @@ export function buildVarietyColumns({
   photo,
   saving,
   stockByVariety,
-  singleLineByVariety,
-  onEditStock,
 }: VarietyColumnsContext): RecordTableColumn<ProductVariety>[] {
   return [
     {
@@ -167,7 +161,7 @@ export function buildVarietyColumns({
             aria-label="זן / שם"
             autoFocus
             required
-            className={`${inputClassName} w-full min-w-[9rem]`}
+            className={`${inputClassName} ${EDIT_WIDTH}`}
             value={form.name}
             onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
           />
@@ -183,22 +177,9 @@ export function buildVarietyColumns({
           {
             key: "stock",
             label: "משטחים במלאי",
-            render: (row: ProductVariety) => {
-              const stock = formatPallets(stockByVariety.get(row.id) ?? 0);
-              const lineId = onEditStock ? singleLineByVariety?.get(row.id) : undefined;
-              if (!onEditStock || !lineId) return stock;
-              // Same look as the number button on the arrangement grid.
-              return (
-                <button
-                  type="button"
-                  onClick={() => onEditStock(lineId)}
-                  aria-label={`עדכון מלאי — ${row.name}`}
-                  className="rounded-sm underline-offset-4 hover:text-accent hover:underline hover:decoration-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
-                >
-                  {stock}
-                </button>
-              );
-            },
+            // Plain text, never a button: the stock is changed from the
+            // grower's pick, not from here (no stock popup on this screen).
+            render: (row: ProductVariety) => formatPallets(stockByVariety.get(row.id) ?? 0),
           },
         ]
       : []),
@@ -227,7 +208,7 @@ export function buildVarietyColumns({
       renderEdit: () => (
         <Select
           aria-label="משפחה"
-          className="w-full min-w-[8rem]"
+          className={EDIT_WIDTH}
           value={form.familyId}
           onChange={(next) => {
             openFamily(next);
@@ -247,7 +228,7 @@ export function buildVarietyColumns({
       renderEdit: () => (
         <input
           aria-label="גדלים"
-          className={`${inputClassName} w-28`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.sizes}
           onChange={(event) => setForm((current) => ({ ...current, sizes: event.target.value }))}
         />
@@ -260,7 +241,7 @@ export function buildVarietyColumns({
       renderEdit: () => (
         <Select
           aria-label="סוג אריזה"
-          className="w-28"
+          className={EDIT_WIDTH}
           value={form.packType}
           onChange={(next) => setForm((current) => ({ ...current, packType: next }))}
           options={[
@@ -284,7 +265,7 @@ export function buildVarietyColumns({
       renderEdit: () => (
         <Select
           aria-label="סוג מחיר"
-          className="w-32"
+          className={EDIT_WIDTH}
           value={form.priceType}
           onChange={(next) => setForm((current) => ({ ...current, priceType: next }))}
           options={PRICE_TYPE_OPTIONS}
@@ -315,7 +296,7 @@ export function buildVarietyColumns({
           step="1"
           min={0}
           aria-label="חריגת הזמנה מותרת (No Overbooking)"
-          className={`${inputClassName} w-24`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.noOverbooking}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -334,7 +315,12 @@ export function buildVarietyColumns({
       // customers (migration 0114) — only a customer who already ordered the
       // product still sees it (migration 0115), while the office's lists show
       // it for every customer (migration 0116).
-      render: (row) => row.number_of_orders_per_customer ?? 0,
+      // 0 in red (owner's request, 2026-12-09): it means customers can't
+      // order the product, which is worth spotting while scanning the list.
+      render: (row) => {
+        const cap = row.number_of_orders_per_customer ?? 0;
+        return cap === 0 ? <span className="font-semibold text-danger">0</span> : cap;
+      },
       renderEdit: () => (
         <input
           type="number"
@@ -344,7 +330,7 @@ export function buildVarietyColumns({
           min={0}
           placeholder="0"
           aria-label="כמות מקסימלית להזמנה ללקוח (Number of Orders per Customer)"
-          className={`${inputClassName} w-28`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.numberOfOrdersPerCustomer}
           onWheel={blockWheel}
           onChange={(event) =>

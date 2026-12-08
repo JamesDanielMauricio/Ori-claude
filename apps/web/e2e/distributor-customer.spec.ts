@@ -136,6 +136,15 @@ test.describe("Backoffice — Customer Order Status", () => {
 
     await page.reload();
     await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
+    // A family the customer ordered from now starts open (order-lines-editor
+    // `orderedFamilyIds`).
+    await expect(
+      page
+        .locator("dialog[open] li")
+        .filter({ hasText: grower.familyName })
+        .locator("button[aria-expanded]")
+        .first(),
+    ).toHaveAttribute("aria-expanded", "true");
     // Read back off this fixture's own row, not "the number input in the
     // dialog": the dialog carries the whole catalogue, so that is one input
     // per variety in it.

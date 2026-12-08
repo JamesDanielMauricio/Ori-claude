@@ -5,7 +5,7 @@ import { inputClassName } from "@/components/reference-data/form-field";
 import { StatusPill, type StatusTone } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { blockWheel } from "@/lib/integer-input";
-import { limitToOneDecimal } from "@/lib/pallet-input";
+import { isClearingDraft, limitToOneDecimal } from "@/lib/pallet-input";
 
 import {
   allocationFor,
@@ -486,6 +486,17 @@ function CustomerCard({
   );
 }
 
+// The chevron on an order line that opens its per-grower allocation list
+// (AllocationRow below). Hidden for now at the owner's request (2026-12-09),
+// not removed: set back to true to bring the chevron and the list back.
+const SHOW_ALLOCATION_LIST = false;
+
+// Clicking an order line's name and numbers narrows the growers column to the
+// growers of that product (`filterThisRow` below). Hidden for now at the
+// owner's request (2026-12-09), not removed: the line is plain text, and
+// setting this back to true makes it a button again.
+const FILTER_GROWERS_FROM_LINE = false;
+
 function OrderLineRow({
   line,
   customerId,
@@ -518,7 +529,7 @@ function OrderLineRow({
   const isSelected = selection?.varietyId === line.varietyId;
   const isFiltering = filterVarietyId === line.varietyId;
   const covered = line.allocated >= line.ordered && line.ordered > 0;
-  const expandable = line.allocations.length > 0;
+  const expandable = SHOW_ALLOCATION_LIST && line.allocations.length > 0;
 
   // The line's whole story: what we're giving them (allocated) and what
   // they're asking for (ordered), always adjacent — arranged first, current
@@ -622,15 +633,22 @@ function OrderLineRow({
         ) : (
           <span aria-hidden className="w-3.5 shrink-0" />
         )}
-        <button
-          type="button"
-          onClick={filterThisRow}
-          aria-label={`סנן מגדלים לפי ${line.varietyName}`}
-          className="group flex min-w-0 flex-1 items-center gap-2 text-start"
-        >
-          {name}
-          {stats}
-        </button>
+        {FILTER_GROWERS_FROM_LINE ? (
+          <button
+            type="button"
+            onClick={filterThisRow}
+            aria-label={`סנן מגדלים לפי ${line.varietyName}`}
+            className="group flex min-w-0 flex-1 items-center gap-2 text-start"
+          >
+            {name}
+            {stats}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {name}
+            {stats}
+          </div>
+        )}
 
         {/* The arrangement editor, and ONLY on the row whose product is the
             one selected in the growers column. Every other row on the card
@@ -648,28 +666,31 @@ function OrderLineRow({
             existing={allocationFor(line, selection.pickLineId)}
             saving={saving}
             onArrange={onArrange}
+            onDelete={onDelete}
           />
         )}
       </div>
 
-      <div className="accordion-panel" data-open={open}>
-        <div>
-          <div className="border-t border-border/60 bg-surface-muted/40 px-3 py-2" inert={!open}>
-            <ul className="flex flex-col gap-1.5">
-              {line.allocations.map((allocation) => (
-                <AllocationRow
-                  key={allocation.recordId}
-                  allocation={allocation}
-                  editable={editable}
-                  saving={saving}
-                  onSave={onSave}
-                  onDelete={onDelete}
-                />
-              ))}
-            </ul>
+      {SHOW_ALLOCATION_LIST && (
+        <div className="accordion-panel" data-open={open}>
+          <div>
+            <div className="border-t border-border/60 bg-surface-muted/40 px-3 py-2" inert={!open}>
+              <ul className="flex flex-col gap-1.5">
+                {line.allocations.map((allocation) => (
+                  <AllocationRow
+                    key={allocation.recordId}
+                    allocation={allocation}
+                    editable={editable}
+                    saving={saving}
+                    onSave={onSave}
+                    onDelete={onDelete}
+                  />
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </li>
   );
 }
@@ -689,12 +710,14 @@ function ArrangementCell({
   existing,
   saving,
   onArrange,
+  onDelete,
 }: {
   customerId: string;
   customerName: string;
   existing: LineAllocation | null;
   saving: boolean;
   onArrange: (request: ArrangeRequest) => Promise<boolean>;
+  onDelete: (recordId: string) => void;
 }) {
   const [editing, setEditing] = useState(existing === null);
   const [draft, setDraft] = useState(existing ? String(existing.quantity) : "");
@@ -711,17 +734,26 @@ function ArrangementCell({
   }
 
   const parsed = Number(draft);
-  // Above zero, at most one decimal place (workbook Task 35).
-  const valid = draft.trim() !== "" && isPalletQuantity(parsed) && parsed > 0;
-  const invalidDraft = editing && draft.trim() !== "" && !valid;
+  // 0 or an empty box removes the arrangement (owner's request, 2026-12-09);
+  // with nothing arranged yet there is nothing to remove, so it is no change.
+  const clearing = isClearingDraft(draft);
+  // Otherwise above zero, at most one decimal place (workbook Task 35).
+  const valid = clearing || (isPalletQuantity(parsed) && parsed > 0);
+  const invalidDraft = editing && !valid;
   // Compared as the number that would be SENT, not as typed, so re-entering
   // the same figure ("5" over a stored 5, or "05") is correctly nothing to
   // save. AllocationRow just below has always worked this way — it hides its
   // ✓ until the quantity differs — and this control now agrees with it.
-  const dirty = parsed !== serverQuantity;
+  const dirty = clearing ? serverQuantity !== null : parsed !== serverQuantity;
 
   const commit = async () => {
     if (!valid || !dirty) return;
+    if (clearing) {
+      // Deleting brings the server quantity back to none, and the re-seed
+      // above then empties the box and leaves it open for a new number.
+      if (existing) onDelete(existing.recordId);
+      return;
+    }
     const saved = await onArrange({ customerId, quantityPallets: parsed, existing });
     // A refused write has to put the number back itself: a rejection leaves
     // the stored quantity exactly as it was, so the re-seed above sees no
@@ -771,7 +803,13 @@ function ArrangementCell({
           // button to close it, so the tooltip names the key that does. Esc
           // was already the way out (see onKeyDown); it just never said so
           // while ✓ was always available.
-          title={valid && !dirty ? "אין שינוי לשמירה — Esc לסגירה" : "שמור סידור (Enter)"}
+          title={
+            valid && !dirty
+              ? "אין שינוי לשמירה — Esc לסגירה"
+              : clearing
+                ? "הסר סידור (Enter)"
+                : "שמור סידור (Enter)"
+          }
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink shadow-card transition-colors duration-200 hover:bg-accent-hover disabled:bg-surface-muted disabled:text-ink-subtle disabled:shadow-none"
         >
           <Icon name="checkCircle" className="h-4 w-4" />
@@ -816,9 +854,12 @@ function AllocationRow({
   }
 
   const parsed = Number(draft);
-  const dirty = parsed !== allocation.quantity;
-  // Above zero, at most one decimal place (workbook Task 35).
-  const valid = draft.trim() !== "" && isPalletQuantity(parsed) && parsed > 0;
+  // 0 or an empty box removes this allocation, the same as its ✕ button
+  // (owner's request, 2026-12-09).
+  const clearing = isClearingDraft(draft);
+  const dirty = clearing || parsed !== allocation.quantity;
+  // Otherwise above zero, at most one decimal place (workbook Task 35).
+  const valid = clearing || (isPalletQuantity(parsed) && parsed > 0);
 
   const revert = () => setDraft(String(allocation.quantity));
 
@@ -826,6 +867,10 @@ function AllocationRow({
     // `saving` too, as the ✓ is disabled by: Enter must not start a second
     // write while another is in flight.
     if (!dirty || !valid || saving) return;
+    if (clearing) {
+      onDelete(allocation.recordId);
+      return;
+    }
     const saved = await onSave({
       id: allocation.recordId,
       quantityPallets: parsed,
@@ -890,8 +935,8 @@ function AllocationRow({
               type="button"
               disabled={saving || !valid}
               onClick={() => void commit()}
-              aria-label="שמור כמות"
-              title="שמור (Enter)"
+              aria-label={clearing ? "הסר שיוך" : "שמור כמות"}
+              title={clearing ? "הסר שיוך (Enter)" : "שמור (Enter)"}
               className="animate-pop-in flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink shadow-card transition-colors duration-200 hover:bg-accent-hover disabled:bg-surface-muted disabled:text-ink-subtle disabled:shadow-none"
             >
               <Icon name="checkCircle" className="h-4 w-4" />

@@ -22,8 +22,8 @@ export function PageHeader({
     // Both were doing the job that space and type contrast should do: with a
     // 24px semibold title over a 14px muted subtitle, the hierarchy is already
     // unmistakable, and a divider on top of that just adds a line to look at.
-    // The generous bottom margin is the separator.
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    // The bottom margin is the separator, kept modest so content starts high.
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
         <h1 className="animate-title-settle font-display text-2xl text-ink">
           {title}
@@ -32,7 +32,7 @@ export function PageHeader({
           // Capped at ~68 characters per line. Long measures are the other
           // thing that makes an interface read as unconsidered — a subtitle
           // running the full width of a 1440px screen has no shape.
-          <p className="animate-rise-in mt-2.5 max-w-[52ch] text-sm leading-relaxed text-ink-muted">
+          <p className="animate-rise-in mt-1 max-w-[52ch] text-sm leading-relaxed text-ink-muted">
             {subtitle}
           </p>
         )}
