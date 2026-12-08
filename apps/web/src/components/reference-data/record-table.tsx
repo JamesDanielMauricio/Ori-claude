@@ -32,6 +32,12 @@ export interface RecordTableColumn<T> {
   // name in the same column. Omitted by every column a group leaves empty,
   // and by every ungrouped table.
   groupLabel?: string;
+  // A column with `renderEdit` is held at least this wide in every row (a
+  // Tailwind min-width class on its header cell), so its edit control fits
+  // the column instead of spilling over the next one. Defaults to
+  // EDIT_COLUMN_MIN_WIDTH; a column whose control needs more room (two price
+  // boxes side by side) passes its own.
+  editMinWidth?: string;
   // Locks the column on in the column picker (shown there checked and
   // disabled). For a column holding controls the table can't do without —
   // on a grouped table, whichever column the caller puts each group's expand
@@ -142,14 +148,22 @@ function handleGroupRowClick(event: MouseEvent<HTMLTableRowElement>, toggle: () 
   toggle();
 }
 
-// The width every inline edit control takes: the whole column, never less
-// than 5rem. Paired with EDIT_CELL below, which keeps the control from
-// widening its column, so opening a row for editing leaves the table exactly
-// as wide as it was. Before, each control carried its own fixed width (w-28,
-// min-w-[9rem]…), the editing row came out wider than the rows around it, and
-// on a table that just fit the screen the last columns were pushed out of
-// view until the edit was saved or cancelled.
-export const EDIT_WIDTH = "w-full min-w-[5rem]";
+// The width every inline edit control takes: the whole column. Paired with
+// EDIT_CELL below, which keeps the control from widening its column, so
+// opening a row for editing leaves the table exactly as wide as it was.
+// Before, each control carried its own fixed width (w-28, min-w-[9rem]…), the
+// editing row came out wider than the rows around it, and on a table that
+// just fit the screen the last columns were pushed out of view until the
+// edit was saved or cancelled.
+//
+// The room a control needs comes from its COLUMN instead (editMinWidth /
+// EDIT_COLUMN_MIN_WIDTH, held in every row), never from a minimum on the
+// control: a control wider than its column would spill over the next one.
+export const EDIT_WIDTH = "w-full";
+
+// The least an editable column is ever drawn at: 7.5rem, less the cell's
+// 2rem of padding, leaves a dropdown room for "משטחים" and its chevron.
+const EDIT_COLUMN_MIN_WIDTH = "min-w-[7.5rem]";
 
 // Wraps the edit control in an editing row's cell. `w-0` means the control
 // adds nothing to the column's width when the table sizes its columns;
@@ -652,7 +666,12 @@ export function RecordTable<T>({
                   `align-top` so every primary label sits on one baseline
                   whether or not its column carries a second line. */}
               {visibleColumns.map((column) => (
-                <TableHead key={column.key} className="align-top">
+                <TableHead
+                  key={column.key}
+                  className={`align-top ${
+                    column.renderEdit ? (column.editMinWidth ?? EDIT_COLUMN_MIN_WIDTH) : ""
+                  }`}
+                >
                   <span className="block">{column.label}</span>
                   {column.groupLabel && (
                     <span className="mt-0.5 block font-medium">{column.groupLabel}</span>
