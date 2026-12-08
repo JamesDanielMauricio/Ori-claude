@@ -268,6 +268,24 @@ function OrderLinesEditorBody({
     [orderRows, draft, showsLimit, growersByVariety],
   );
 
+  // Backoffice editing a customer's order (customerCompanyId supplied): the
+  // families the customer already ordered from start open (owner's request,
+  // 2026-12-09); they are also the ones groupCatalogForBrowsing puts first.
+  // Read off the server's rows, like that sort. The list mounts only once
+  // the catalog has loaded (see the early returns below), so its one-time
+  // read of this set sees the real order.
+  const orderedFamilyIds = useMemo(
+    () =>
+      customerCompanyId
+        ? new Set(
+            (catalogQuery.data ?? [])
+              .filter((row) => Number(row.pallets_ordered) > 0)
+              .map((row) => row.family_id),
+          )
+        : undefined,
+    [catalogQuery.data, customerCompanyId],
+  );
+
   // How many varieties this draft actually asks for. Shown in the pinned
   // action bar, which needs it twice over: a customer scrolling a
   // several-hundred-row catalogue has no other way to see how much of it
@@ -561,6 +579,7 @@ function OrderLinesEditorBody({
           onChangePallets={changePallets}
           onOpenComment={setCommentPopupVarietyId}
           onChooseGrower={setGrowerChooserVarietyId}
+          {...(orderedFamilyIds ? { initiallyExpandedIds: orderedFamilyIds } : {})}
         />
       </div>
 

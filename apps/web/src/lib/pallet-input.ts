@@ -21,3 +21,13 @@ export function limitToOneDecimal(value: string): string {
   const match = /^(\d*)(\.\d?)?/.exec(value.trim().replace(",", "."));
   return match ? match[1]! + (match[2] ?? "") : "";
 }
+
+/**
+ * Whether an arranging box's draft means "remove this arrangement": left
+ * empty, or set to 0 ("0", "0.0", "0."). Not an invalid entry: on the סידור
+ * customer cards, saving it deletes the arrangement record (owner's request,
+ * 2026-12-09).
+ */
+export function isClearingDraft(draft: string): boolean {
+  return draft.trim() === "" || Number(draft) === 0;
+}

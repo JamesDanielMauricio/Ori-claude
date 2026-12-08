@@ -142,6 +142,20 @@ function handleGroupRowClick(event: MouseEvent<HTMLTableRowElement>, toggle: () 
   toggle();
 }
 
+// The width every inline edit control takes: the whole column, never less
+// than 5rem. Paired with EDIT_CELL below, which keeps the control from
+// widening its column, so opening a row for editing leaves the table exactly
+// as wide as it was. Before, each control carried its own fixed width (w-28,
+// min-w-[9rem]…), the editing row came out wider than the rows around it, and
+// on a table that just fit the screen the last columns were pushed out of
+// view until the edit was saved or cancelled.
+export const EDIT_WIDTH = "w-full min-w-[5rem]";
+
+// Wraps the edit control in an editing row's cell. `w-0` means the control
+// adds nothing to the column's width when the table sizes its columns;
+// `min-w-full` then stretches it to whatever width the column came out at.
+const EDIT_CELL = "w-0 min-w-full";
+
 // The pinned first column. Frozen with `position: sticky` rather than left
 // in the scroll flow: these tables are deliberately wide enough to need
 // horizontal scrolling (Products carries sixteen fields), and an actions
@@ -501,7 +515,11 @@ export function RecordTable<T>({
         </TableCell>
         {visibleColumns.map((column) => (
           <TableCell key={column.key}>
-            {isEditing && column.renderEdit ? column.renderEdit(row) : column.render(row)}
+            {isEditing && column.renderEdit ? (
+              <div className={EDIT_CELL}>{column.renderEdit(row)}</div>
+            ) : (
+              column.render(row)
+            )}
           </TableCell>
         ))}
       </TableRow>

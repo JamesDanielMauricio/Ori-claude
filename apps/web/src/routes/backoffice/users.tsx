@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { CellChipList } from "@/components/reference-data/cell-popover";
 import { inputClassName } from "@/components/reference-data/form-field";
 import { ProductMultiSelectCell } from "@/components/reference-data/product-multi-select-cell";
-import { RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
+import { EDIT_WIDTH, RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/card";
@@ -346,7 +346,7 @@ export default function UsersPage() {
             aria-label="שם תצוגה"
             autoFocus
             required
-            className={`${inputClassName} w-full min-w-[9rem]`}
+            className={`${inputClassName} ${EDIT_WIDTH}`}
             value={form.displayName}
             onChange={(event) =>
               setForm((current) => current && { ...current, displayName: event.target.value })
@@ -375,7 +375,7 @@ export default function UsersPage() {
             type="email"
             dir="ltr"
             aria-label="אימייל"
-            className={`${inputClassName} w-full min-w-[12rem]`}
+            className={`${inputClassName} ${EDIT_WIDTH}`}
             disabled={saved === undefined}
             placeholder={saved === undefined ? "טוען…" : undefined}
             value={form.email ?? saved ?? ""}
@@ -393,7 +393,7 @@ export default function UsersPage() {
         return (
           <Select
             aria-label="תפקיד"
-            className="w-32"
+            className={EDIT_WIDTH}
             value={form.role}
             onChange={(next) =>
               setForm((current) => {
@@ -428,7 +428,7 @@ export default function UsersPage() {
         return (
           <Select
             aria-label="חברה"
-            className="w-full min-w-[9rem]"
+            className={EDIT_WIDTH}
             value={form.companyId}
             onChange={(next) =>
               setForm((current) => current && { ...current, companyId: next })
@@ -455,7 +455,7 @@ export default function UsersPage() {
           <input
             type="tel"
             aria-label="טלפון"
-            className={`${inputClassName} w-32`}
+            className={`${inputClassName} ${EDIT_WIDTH}`}
             value={form.phoneNumber}
             onChange={(event) =>
               setForm((current) => current && { ...current, phoneNumber: event.target.value })
@@ -502,7 +502,7 @@ export default function UsersPage() {
         return (
           <Select
             aria-label="קטגוריה"
-            className="w-32"
+            className={EDIT_WIDTH}
             value={form.productCategory}
             onChange={(next) =>
               setForm((current) => current && { ...current, productCategory: next })

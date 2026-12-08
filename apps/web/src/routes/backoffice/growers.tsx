@@ -14,7 +14,7 @@ import {
 import { ContactPersonEditCell, ContactPersonSummary } from "@/components/reference-data/contact-person-cell";
 import { checkboxClassName, inputClassName } from "@/components/reference-data/form-field";
 import { ProductMultiSelectCell } from "@/components/reference-data/product-multi-select-cell";
-import { RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
+import { EDIT_WIDTH, RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
 import {
   useWhatsAppGroupNames,
   WhatsAppGroupEditCell,
@@ -408,7 +408,7 @@ export default function GrowersPage() {
           aria-label="שם"
           autoFocus
           required
-          className={`${inputClassName} w-full min-w-[10rem]`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.name}
           onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
         />
@@ -425,7 +425,7 @@ export default function GrowersPage() {
       renderEdit: () => (
         <Select
           aria-label="סטטוס"
-          className="w-28"
+          className={EDIT_WIDTH}
           value={form.status}
           onChange={(next) => setForm((current) => ({ ...current, status: next }))}
           options={[
@@ -463,7 +463,7 @@ export default function GrowersPage() {
         <input
           type="time"
           aria-label="שעת איסוף ברירת מחדל"
-          className={`${inputClassName} w-32`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.defaultPickupTime}
           onChange={(event) =>
             setForm((current) => ({ ...current, defaultPickupTime: event.target.value }))
@@ -484,7 +484,7 @@ export default function GrowersPage() {
       renderEdit: () => (
         <Select
           aria-label="מוביל"
-          className="w-full min-w-[9rem]"
+          className={EDIT_WIDTH}
           value={form.transporterCompanyId}
           onChange={(next) =>
             setForm((current) => ({ ...current, transporterCompanyId: next }))

@@ -68,8 +68,6 @@ export function ProductCatalogScreen({
   extraLoading = false,
   emptyLabel = "אין מוצרים עדיין.",
   stockByVariety,
-  singleLineByVariety,
-  onEditStock,
 }: {
   title: string;
   subtitle: string;
@@ -90,11 +88,6 @@ export function ProductCatalogScreen({
   // the day, shown as Bubble's "משטחים במלאי" column. Omitted on the full
   // catalog, which isn't tied to a day.
   stockByVariety?: ReadonlyMap<string, number>;
-  // The quick stock popup: which varieties have exactly one open supplying
-  // line, and what to do when its number is pressed. The caller passes
-  // onEditStock only when editing is allowed (the live day).
-  singleLineByVariety?: ReadonlyMap<string, string>;
-  onEditStock?: (pickLineId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -133,11 +126,15 @@ export function ProductCatalogScreen({
   // (migration 0094) — see useVarietyPhoto. Uploaded only on save.
   const varietyPhoto = useVarietyPhoto({ showToast, setForm });
 
-  // Which families are open. Everything starts collapsed: the catalog runs
-  // to ~78 families and ~600 varieties, and a screen that opens every one of
-  // them is the flat table this grouping replaced.
-  const [expandedFamilyIds, setExpandedFamilyIds] = useState<ReadonlySet<string>>(
-    () => new Set<string>(),
+  // Which family is open: one at most, so opening a family closes the one
+  // that was open (owner's request, 2026-12-09). Everything starts collapsed:
+  // the catalog runs to ~78 families and ~600 varieties, and a screen that
+  // opens every one of them is the flat table this grouping replaced.
+  // RecordTable takes a set, so the one id is handed over as a set of one.
+  const [expandedFamilyId, setExpandedFamilyId] = useState<string | null>(null);
+  const expandedFamilyIds = useMemo<ReadonlySet<string>>(
+    () => new Set(expandedFamilyId === null ? [] : [expandedFamilyId]),
+    [expandedFamilyId],
   );
 
   const { familiesQuery, familyById, productsQuery } = useCatalogData();
@@ -188,22 +185,15 @@ export function ProductCatalogScreen({
   const familyDirty =
     (familyBaseline ? hasChanges(familyForm, familyBaseline) : false) || pendingPhotoFile !== null;
 
+  // Opening a family closes any other. A row being edited stays in view even
+  // when its own family is closed this way: RecordTable keeps the group of
+  // the editing row open whatever `expandedIds` says.
   function openFamily(familyId: string) {
-    setExpandedFamilyIds((current) => {
-      if (current.has(familyId)) return current;
-      const next = new Set(current);
-      next.add(familyId);
-      return next;
-    });
+    setExpandedFamilyId(familyId);
   }
 
   function toggleFamily(familyId: string) {
-    setExpandedFamilyIds((current) => {
-      const next = new Set(current);
-      if (next.has(familyId)) next.delete(familyId);
-      else next.add(familyId);
-      return next;
-    });
+    setExpandedFamilyId((current) => (current === familyId ? null : familyId));
   }
 
   function handleEditFamily(family: ProductFamily) {
@@ -273,9 +263,7 @@ export function ProductCatalogScreen({
   // comes from which "זן חדש" was clicked, not from anything the user typed,
   // so it must not light up the save button on an otherwise empty draft —
   // which it did when this compared against whichever family sorts first.
-  const baselineForm = selected
-    ? toFormState(selected)
-    : blankForm(form.familyId);
+  const baselineForm = selected ? toFormState(selected) : blankForm(form.familyId);
   // A picked picture is a change too, though the form holds no file.
   const dirty = hasChanges(form, baselineForm) || varietyPhoto.pendingPhotoFile !== null;
 
@@ -295,8 +283,6 @@ export function ProductCatalogScreen({
     photo: varietyPhoto,
     saving,
     stockByVariety,
-    singleLineByVariety,
-    onEditStock,
   });
 
   // Creating a record is offered on the unfiltered catalog only. A brand-new

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { limitToOneDecimal } from "./pallet-input";
+import { isClearingDraft, limitToOneDecimal } from "./pallet-input";
 
 describe("limitToOneDecimal", () => {
   it.each([
@@ -30,5 +30,15 @@ describe("limitToOneDecimal", () => {
     ["1.2.3", "1.2"],
   ])("ends the number at anything else: %j becomes %j", (typed, kept) => {
     expect(limitToOneDecimal(typed)).toBe(kept);
+  });
+});
+
+describe("isClearingDraft", () => {
+  it.each(["", "  ", "0", "0.0", "0.", "00"])("%j removes the arrangement", (draft) => {
+    expect(isClearingDraft(draft)).toBe(true);
+  });
+
+  it.each(["0.1", "1", "2.5", "."])("%j does not", (draft) => {
+    expect(isClearingDraft(draft)).toBe(false);
   });
 });
