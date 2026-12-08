@@ -195,16 +195,16 @@ describe("the closed cell", () => {
     expect(html).toMatch(
       /^<button type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="קבוצת WhatsApp"/,
     );
-    expect(html).toContain(`<span class="truncate">${APPLES.name}</span>`);
+    expect(html).toContain(`<span class="min-w-0 truncate">${APPLES.name}</span>`);
   });
 
   it("shows ללא קבוצה, or the id itself while its name is not known", () => {
     expect(withList(LIVE, <WhatsAppGroupEditCell value="" onChange={() => undefined} />)).toContain(
-      '<span class="truncate">ללא קבוצה</span>',
+      '<span class="min-w-0 truncate">ללא קבוצה</span>',
     );
     expect(
       withList(undefined, <WhatsAppGroupEditCell value={APPLES.id} onChange={() => undefined} />),
-    ).toContain(`<span class="truncate"><bdi dir="ltr">${APPLES.id}</bdi></span>`);
+    ).toContain(`<span class="min-w-0 truncate"><bdi dir="ltr">${APPLES.id}</bdi></span>`);
     expect(markup(whatsAppGroupSummary("120363999999999999", NAMES))).toBe(
       '<bdi dir="ltr">120363999999999999</bdi>',
     );

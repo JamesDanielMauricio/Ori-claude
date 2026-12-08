@@ -69,7 +69,7 @@ function PriceEdit({
           step="0.01"
           aria-label="מחיר מ-"
           placeholder="מ-"
-          className={`${inputClassName} w-0 min-w-[3rem] flex-1`}
+          className={`${inputClassName} w-0 min-w-0 flex-1`}
           value={form.priceRangeFrom}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -84,7 +84,7 @@ function PriceEdit({
           step="0.01"
           aria-label="מחיר עד"
           placeholder="עד"
-          className={`${inputClassName} w-0 min-w-[3rem] flex-1`}
+          className={`${inputClassName} w-0 min-w-0 flex-1`}
           value={form.priceRangeTo}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -275,6 +275,8 @@ export function buildVarietyColumns({
     {
       key: "price",
       label: "מחיר",
+      // Room for the טווח type's two boxes side by side.
+      editMinWidth: "min-w-[10rem]",
       render: (row) =>
         orDash(
           formatPriceByType({
