@@ -325,6 +325,8 @@ export default function CustomersPage() {
     {
       key: "whatsapp",
       label: "קבוצת WhatsApp",
+      // Its picker button is at least 7rem wide (cell-popover.tsx).
+      editMinWidth: "min-w-[9rem]",
       render: (row) => <WhatsAppGroupSummary id={row.whatsapp_group_id} names={whatsAppGroupNames} />,
       renderEdit: () => (
         <WhatsAppGroupEditCell
@@ -337,6 +339,8 @@ export default function CustomersPage() {
     {
       key: "contactPerson",
       label: "איש קשר",
+      // Its picker button is at least 7rem wide (cell-popover.tsx).
+      editMinWidth: "min-w-[9rem]",
       render: (row) => (
         <ContactPersonSummary
           option={row.contact_person_id ? contactDirectory.optionById.get(row.contact_person_id) ?? null : null}

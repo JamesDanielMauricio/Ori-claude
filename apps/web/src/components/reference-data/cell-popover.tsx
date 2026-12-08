@@ -162,18 +162,21 @@ export function CellPopover({
         // Wears the same skin as a <select> — it IS one, functionally, so
         // it should not look like a button that happens to sit in a field's
         // place. `flex` overrides the skin's inline-block so the chevron can
-        // be pushed to the inline end.
+        // be pushed to the inline end. `w-full`: a <button> otherwise sizes to
+        // its text, and in an editing row (whose cells no longer widen their
+        // column, see record-table.tsx EDIT_CELL) a long summary would spill
+        // over the next column instead of being cut short with "…".
         className={
           trigger
             ? trigger.className
-            : `${inputClassName} flex min-w-[7rem] items-center justify-between gap-2`
+            : `${inputClassName} flex w-full min-w-[7rem] items-center justify-between gap-2`
         }
       >
         {trigger ? (
           trigger.content
         ) : (
           <>
-            <span className="truncate">{summary}</span>
+            <span className="min-w-0 truncate">{summary}</span>
             <Icon name="chevronDown" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
           </>
         )}
