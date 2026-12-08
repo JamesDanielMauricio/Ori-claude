@@ -139,10 +139,12 @@ export function RoleShell({ navItems, children }: RoleShellProps) {
         </div>
       </aside>
 
-      {/* More generous than the previous p-6. Space is most of what separates
-          a premium layout from a dense one, and the content column here is
-          rarely wide enough to need the extra pixels for data. */}
-      <main className="min-w-0 flex-1 p-5 md:p-8 lg:p-10">{children}</main>
+      {/* Generous at the sides and bottom, tight at the top: the page title
+          should start near the top edge, not under an empty band. Same
+          padding as the backoffice layout's <main>. */}
+      <main className="min-w-0 flex-1 px-5 pb-5 pt-3 md:px-8 md:pb-8 md:pt-4 lg:px-10 lg:pb-10 lg:pt-5">
+        {children}
+      </main>
     </div>
   );
 }

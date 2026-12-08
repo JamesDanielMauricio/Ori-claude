@@ -11,7 +11,7 @@ import {
 } from "@/components/reference-data/company-details";
 import { ContactPersonEditCell, ContactPersonSummary } from "@/components/reference-data/contact-person-cell";
 import { inputClassName } from "@/components/reference-data/form-field";
-import { RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
+import { EDIT_WIDTH, RecordTable, type RecordTableColumn } from "@/components/reference-data/record-table";
 import {
   useWhatsAppGroupNames,
   WhatsAppGroupEditCell,
@@ -249,7 +249,7 @@ export default function TransportersPage() {
           aria-label="שם"
           autoFocus
           required
-          className={`${inputClassName} w-full min-w-[10rem]`}
+          className={`${inputClassName} ${EDIT_WIDTH}`}
           value={form.name}
           onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
         />
@@ -266,7 +266,7 @@ export default function TransportersPage() {
       renderEdit: () => (
         <Select
           aria-label="סטטוס"
-          className="w-28"
+          className={EDIT_WIDTH}
           value={form.status}
           onChange={(next) => setForm((current) => ({ ...current, status: next }))}
           options={[

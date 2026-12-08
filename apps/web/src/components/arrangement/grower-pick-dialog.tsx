@@ -80,6 +80,9 @@ export function GrowerPickDialog({
           // the distributor is actually looking.
           sticky
           readOnly={readOnly}
+          // Every family open, no chevrons: the office edits the whole pick
+          // at once.
+          collapsible={false}
         />
       )}
     </Dialog>

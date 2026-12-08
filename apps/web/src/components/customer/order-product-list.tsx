@@ -77,14 +77,18 @@ export function OrderProductList({
   onChangePallets,
   onOpenComment,
   onChooseGrower,
+  initiallyExpandedIds,
 }: {
   families: OrderFamilyRow[];
   editable: boolean;
+  // The families open when the list first mounts; read once, after which
+  // opening and closing is the user's alone. Omitted = all closed.
+  initiallyExpandedIds?: ReadonlySet<string>;
   onChangePallets?: (varietyId: string, value: string) => void;
   onOpenComment?: (varietyId: string) => void;
   onChooseGrower?: (varietyId: string) => void;
 }) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(initiallyExpandedIds));
   // The picture a "לחצו כאן לתמונה עדכנית" link opened (migration 0094). The
   // state setter is passed to the memoized rows as is, so it never changes.
   const [pictureFor, setPictureFor] = useState<{ name: string; url: string } | null>(null);

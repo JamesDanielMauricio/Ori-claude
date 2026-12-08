@@ -49,9 +49,12 @@ interface PickFamilyGroup {
 // arrangement board's grower column. This editor was the one place still
 // showing a grower's picks as one flat list.
 //
-// Families are sorted by name for findability, same as those read views;
-// varieties keep the query's own order within each family rather than a
-// second, independent sort.
+// Families holding stock come first, then the rest (owner's request,
+// 2026-12-09); each band is sorted by name for findability, same as those
+// read views. "Holding stock" is read off the server's rows, never the draft,
+// so a family doesn't jump up the list the moment someone types into it — it
+// moves only once the pick is saved. Varieties keep the query's own order
+// within each family rather than a second, independent sort.
 function groupDraftByFamily(rows: PickProductLineRow[], draft: DraftLine[]): PickFamilyGroup[] {
   const draftById = new Map(draft.map((line) => [line.id, line]));
   const families = new Map<string, PickFamilyGroup>();
@@ -77,7 +80,24 @@ function groupDraftByFamily(rows: PickProductLineRow[], draft: DraftLine[]): Pic
       comment: line?.comment ?? "",
     });
   }
-  return [...families.values()].sort((a, b) => a.familyName.localeCompare(b.familyName, "he"));
+  const stocked = familiesWithSavedStock(rows);
+  const holds = (group: PickFamilyGroup) => Number(stocked.has(group.familyId));
+  return [...families.values()]
+    .sort((a, b) => a.familyName.localeCompare(b.familyName, "he"))
+    .sort((a, b) => holds(b) - holds(a));
+}
+
+// The families with a saved pick or leftover above 0 on any of their lines:
+// what the list sorts first.
+function familiesWithSavedStock(rows: PickProductLineRow[]): Set<string> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row.product_varieties) continue;
+    if (Number(row.pallets_picked || 0) > 0 || Number(row.leftover_pallets || 0) > 0) {
+      ids.add(row.product_varieties.family_id);
+    }
+  }
+  return ids;
 }
 
 // One of the row's two numeric columns (נקטף / עודף), with the caption that
@@ -262,6 +282,7 @@ export function PickLinesEditor({
   submitOnSave = false,
   sticky = false,
   readOnly = false,
+  collapsible = true,
 }: {
   dailyPickId: string;
   pickStatus: "draft" | "submitted" | "closed";
@@ -317,6 +338,12 @@ export function PickLinesEditor({
   // ('closed', migration 0062) that a save cannot reach — so a save that sends
   // a pick never lights the truck.
   submitOnSave?: boolean;
+  // Whether each family can be collapsed behind a chevron. On for the
+  // grower's own screen. Off in the backoffice's GrowerPickDialog (סידור's
+  // pencil and בשם מגדל): there every family is always open and its header is
+  // a plain label, so the office edits a grower's pick without opening
+  // families one by one (owner's request, 2026-12-09).
+  collapsible?: boolean;
 }) {
   const supabase = createClient();
   const queryClient = useQueryClient();
@@ -330,9 +357,9 @@ export function PickLinesEditor({
   // The lines this person has changed since the last save or discard — see
   // the re-seeding effect below.
   const editedIds = useRef<Set<string>>(new Set());
-  // Collapsed by default — a grower's or a distributor's popup can list a
-  // dozen families, and expanding all of them up front is a wall of inputs
-  // before anyone has asked to edit any of it. Local UI state, not tied to
+  // Collapsed by default on the grower's own screen, which can list a dozen
+  // families. Unused when `collapsible` is off (the backoffice popup), where
+  // every family is always open. Local UI state, not tied to
   // the draft/query: it survives a save or a refetch, only resetting when
   // this component itself unmounts (e.g. the oversight dialog closes).
   const [expandedFamilyIds, setExpandedFamilyIds] = useState<Set<string>>(new Set());
@@ -554,7 +581,7 @@ export function PickLinesEditor({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         {families.map((family) => {
-          const expanded = expandedFamilyIds.has(family.familyId);
+          const expanded = !collapsible || expandedFamilyIds.has(family.familyId);
           // Whether any variety in this family holds stock (holdsStock above:
           // a pick or a leftover). Its row is then highlighted green, so
           // anyone scrolling a long list can see which families hold stock
@@ -566,6 +593,14 @@ export function PickLinesEditor({
           // row on בשם מגדל / בשם לקוח, came off at James's request
           // (2026-12-07).
           const hasStock = family.varieties.some(holdsStock);
+          const familyLabel = (
+            <>
+              <ProductThumbnail imageUrl={family.imageUrl} size="sm" />
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                {family.familyName}
+              </p>
+            </>
+          );
           return (
             <div
               key={family.familyId}
@@ -583,27 +618,33 @@ export function PickLinesEditor({
               // nothing at all about the space available.
               className="@container overflow-hidden rounded-xl bg-surface shadow-card ring-1 ring-inset ring-border/70"
             >
-              <button
-                type="button"
-                onClick={() => toggleFamily(family.familyId)}
-                aria-expanded={expanded}
-                className={`group flex w-full items-center gap-2.5 px-4 py-3 text-start transition-colors duration-200 ${
-                  hasStock
-                    ? "bg-accent-soft"
-                    : "bg-surface-muted/50 hover:bg-surface-muted"
-                } ${expanded ? "border-b border-border/70" : ""}`}
-              >
-                <Icon
-                  name="chevronDown"
-                  className={`h-4 w-4 shrink-0 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
-                    expanded ? "rotate-180 text-accent" : "text-ink-muted group-hover:text-accent"
+              {collapsible ? (
+                <button
+                  type="button"
+                  onClick={() => toggleFamily(family.familyId)}
+                  aria-expanded={expanded}
+                  className={`group flex w-full items-center gap-2.5 px-4 py-3 text-start transition-colors duration-200 ${
+                    hasStock ? "bg-accent-soft" : "bg-surface-muted/50 hover:bg-surface-muted"
+                  } ${expanded ? "border-b border-border/70" : ""}`}
+                >
+                  <Icon
+                    name="chevronDown"
+                    className={`h-4 w-4 shrink-0 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
+                      expanded ? "rotate-180 text-accent" : "text-ink-muted group-hover:text-accent"
+                    }`}
+                  />
+                  {familyLabel}
+                </button>
+              ) : (
+                // Always open: a plain header, nothing to press.
+                <div
+                  className={`flex w-full items-center gap-2.5 border-b border-border/70 px-4 py-3 ${
+                    hasStock ? "bg-accent-soft" : "bg-surface-muted/50"
                   }`}
-                />
-                <ProductThumbnail imageUrl={family.imageUrl} size="sm" />
-                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
-                  {family.familyName}
-                </p>
-              </button>
+                >
+                  {familyLabel}
+                </div>
+              )}
               {/* Height-animated rather than mounted/unmounted (globals.css
                   `.accordion-panel`), and `inert` while collapsed so a closed
                   family's inputs stay out of the tab order — same pattern as

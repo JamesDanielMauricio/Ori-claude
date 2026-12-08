@@ -48,7 +48,7 @@ export default function BackofficeLayout() {
               wrapper uses. */}
           <div className="flex min-h-dvh flex-col md:flex-row">
             <BackofficeNav />
-            <main className="min-w-0 flex-1 overflow-x-hidden p-5 md:p-8 lg:p-10">
+            <main className="min-w-0 flex-1 overflow-x-hidden px-5 pb-5 pt-3 md:px-8 md:pb-8 md:pt-4 lg:px-10 lg:pb-10 lg:pt-5">
               {/* Suspense sits inside <main>, not around the whole layout, so a
                   sidebar click swaps only the content area and leaves the nav
                   mounted — the same boundary app/(backoffice)/loading.tsx drew. */}

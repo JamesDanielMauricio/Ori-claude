@@ -23,9 +23,9 @@ export function ListDetailLayout({
 }) {
   return (
     // The subtracted value must track the main area's vertical padding in the
-    // route layouts (md:p-8 = 4rem total, lg:p-10 = 5rem). If those change,
+    // route layouts (md: pt-4 + pb-8 = 3rem, lg: pt-5 + pb-10 = 3.75rem). If those change,
     // change these with them or the list pane overflows the viewport.
-    <div className="flex h-full min-h-0 flex-col md:h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-5rem)]">
+    <div className="flex h-full min-h-0 flex-col md:h-[calc(100dvh-3rem)] lg:h-[calc(100dvh-3.75rem)]">
       {header && <div className="shrink-0">{header}</div>}
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
         {/* Below `md` the outer column above has no fixed height (`h-full`

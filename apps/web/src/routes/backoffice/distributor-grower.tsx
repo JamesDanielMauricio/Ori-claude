@@ -127,7 +127,11 @@ export default function DistributorAsGrowerPage() {
   const familiesByGrowerId = useMemo(() => {
     const map = new Map<string, FamilyGroupedRow[]>();
     for (const pick of picksForDayQuery.data ?? []) {
-      map.set(pick.grower_company_id, groupLinesByFamily(pick.daily_pick_products, pickLineSupply));
+      // Only products with stock: a line at 0 picked and 0 leftover is left
+      // out, and a family left with no lines goes with it (owner's request,
+      // 2026-12-09). The pencil's editor still lists every product.
+      const stocked = pick.daily_pick_products.filter((line) => pickLineSupply(line) > 0);
+      map.set(pick.grower_company_id, groupLinesByFamily(stocked, pickLineSupply));
     }
     return map;
   }, [picksForDayQuery.data]);
@@ -420,7 +424,15 @@ export default function DistributorAsGrowerPage() {
         uploadLabel={`העלאת ליקוט מקובץ — ${grower.name}`}
         uploadDisabledReason={uploadDisabledReason}
       >
-        <FamilyGroupedLines families={families} emptyLabel="אין מוצרים בעונה עבור מגדל זה." />
+        <FamilyGroupedLines
+          families={families}
+          // A pick whose every line is at 0 has products, just no stock yet.
+          emptyLabel={
+            pick && pick.daily_pick_products.length > 0
+              ? "אין עדיין מלאי עבור מגדל זה."
+              : "אין מוצרים בעונה עבור מגדל זה."
+          }
+        />
       </ExpandableEntityRow>
     );
   });

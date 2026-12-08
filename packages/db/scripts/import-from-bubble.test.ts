@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { DATA_TYPES, planReference, planTrading, Report, type ExportData, type PreviousIds } from "./import-from-bubble";
+import { DATA_TYPES, parseOrderLog, planReference, planTrading, repairJsonStrings, Report, type ExportData, type PreviousIds } from "./import-from-bubble";
 
 const at = (day: number) => `2026-10-${String(day).padStart(2, "0")}T06:00:00.000Z`;
 
@@ -129,5 +129,28 @@ describe("planReference: a repeat import keeps ids (Task 20)", () => {
     expect(rows.arrangement_records.map((row) => [row.daily_pick_product_id, row.daily_order_product_id])).toEqual([
       [tomatoPickLine, rows.daily_order_products[0]?.id],
     ]);
+  });
+});
+
+// Bubble's log text as it really arrives: the comma before "date" missing, and
+// the customer's comment written in as typed (made-up ids and text).
+describe("order-log parsing", () => {
+  const log = (comment: string) =>
+    `{\n"user": {"email": "a@example.test", "unique id": "u-1"}\n"date": "2026-11-22T05:56:55.290Z",\n"order_data": [{"variety unique id": "v-1", "order": "1", "comment": "${comment}"},{"variety unique id": "v-2", "order": "2", "comment": ""}]\n}`;
+
+  it("reads a comment with a typed line break", () => {
+    expect(parseOrderLog(log("2 משטחים\nתודה\n"))?.lines).toEqual([
+      { varietyBubbleId: "v-1", order: "1", comment: "2 משטחים\nתודה\n" },
+      { varietyBubbleId: "v-2", order: "2", comment: "" },
+    ]);
+  });
+
+  it("reads a comment with a bare backslash as typed", () => {
+    expect(parseOrderLog(log("רק אם יש XL\\L"))?.lines[0]?.comment).toBe("רק אם יש XL\\L");
+  });
+
+  it("leaves valid JSON exactly as it was", () => {
+    const valid = '{"a": "x\\"y\\\\z\\n", "b": [1, 2]}\n';
+    expect(repairJsonStrings(valid)).toBe(valid);
   });
 });

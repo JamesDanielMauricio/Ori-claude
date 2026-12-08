@@ -90,6 +90,9 @@ test.describe("Backoffice — Grower Inventory Status", () => {
     const expandButton = page.getByRole("button", { name: growerName, exact: true });
     await expandButton.click();
     await expect(page.getByRole("button", { name: `ערוך את מלאי ${growerName}` })).toBeVisible();
+    // Nothing picked yet: the one product is at 0, so the row lists no
+    // products, only that there is no stock yet.
+    await expect(growerRow).toContainText("אין עדיין מלאי עבור מגדל זה.");
 
     // The pencil, not the row itself, is what opens the editor now.
     await page.getByRole("button", { name: `ערוך את מלאי ${growerName}` }).click();
@@ -101,10 +104,9 @@ test.describe("Backoffice — Grower Inventory Status", () => {
     await expect(page.getByRole("button", { name: "ערוך", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "שמור" })).toBeVisible();
 
-    // Families are collapsed by default (pick-lines-editor.tsx) — expand the
-    // fixture's one family before its inputs are interactable (`inert`
-    // while collapsed).
-    await page.locator("dialog[open]").getByRole("button", { expanded: false }).click();
+    // Every family is always open in the backoffice popup: no expand or
+    // collapse toggle to press (pick-lines-editor.tsx `collapsible`).
+    await expect(page.locator("dialog[open] [aria-expanded]")).toHaveCount(0);
 
     // Scoped by aria-label, not `input[type="number"]` — the row now also
     // carries a leftover-pallets input of the same type (pick-lines-editor.tsx).
@@ -162,7 +164,6 @@ test.describe("Backoffice — Grower Inventory Status", () => {
 
     await page.reload();
     await page.getByRole("button", { name: `ערוך את מלאי ${growerName}` }).click();
-    await page.locator("dialog[open]").getByRole("button", { expanded: false }).click();
     await expect(page.locator("dialog[open]").getByLabel("פלטות שנקטפו")).toHaveValue("9");
     await expect(page.locator("dialog[open]").getByLabel("פלטות עודף")).toHaveValue("2");
     await expect(page.locator('dialog[open] input[type="text"]')).toHaveValue(
