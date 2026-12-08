@@ -907,10 +907,41 @@ type OrderLineCandidate = {
 // the comma between the "user" object and "date", so as stored it is not
 // valid JSON. That one comma is put back; anything still unparseable is
 // reported, not guessed at.
-function parseOrderLog(raw: string): { userBubbleId: string; date: string; lines: Array<{ varietyBubbleId: string; order: string; comment: string }> } | null {
+// Bubble writes a customer's comment into the log text as typed: a line break
+// arrives as a raw newline, and a backslash ("XL\L") as a bare backslash —
+// both invalid inside a JSON string. Escapes exactly those, and only inside
+// string literals; the whitespace between the log's own tokens is untouched.
+const CONTROL_ESCAPES: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+export function repairJsonStrings(raw: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i]!;
+    if (!inString) {
+      if (char === '"') inString = true;
+      out += char;
+      continue;
+    }
+    if (char === "\\") {
+      const next = raw[i + 1];
+      if (next !== undefined && '"\\/bfnrtu'.includes(next)) {
+        out += char + next;
+        i++;
+      } else {
+        out += "\\\\";
+      }
+      continue;
+    }
+    if (char === '"') inString = false;
+    out += CONTROL_ESCAPES[char] ?? char;
+  }
+  return out;
+}
+
+export function parseOrderLog(raw: string): { userBubbleId: string; date: string; lines: Array<{ varietyBubbleId: string; order: string; comment: string }> } | null {
   let value: unknown;
   try {
-    value = JSON.parse(raw.replace(/\}\s*\n\s*"date"/, '},\n"date"'));
+    value = JSON.parse(repairJsonStrings(raw.replace(/\}\s*\n\s*"date"/, '},\n"date"')));
   } catch {
     return null;
   }

@@ -1,7 +1,7 @@
 # Data Migration — Bubble → this schema
 
-**Status (2026-10-12): live data imported — the switch-over.** The Bubble **live** database replaced
-everything in the hosted Supabase project on 2026-10-12; § 9 records that run. Before it, the Bubble
+**Status (2026-12-08): live data re-imported.** The Bubble **live** database replaced everything in
+the live Supabase project again on 2026-12-08; § 10 records that run, § 9 the first one (2026-10-12). Before it, the Bubble
 **test** database (st4ck's "staging" code version is exported from Bubble's `version-test` app) had
 been imported on 2026-09-16 — §§ 5–8 describe that run. The two scripts in § 2 can repeat the
 import at any time, but a re-run now replaces real business data and logins.
@@ -170,7 +170,7 @@ are read in **Asia/Jerusalem** (6 April is `2026-04-05T22:00:00Z` in Bubble).
 | `dailyorder` | `daily_orders` | Day from the order's own shop link, otherwise the date rule. |
 | `dailyorderproducts` | `daily_order_products` | `No. of pallets (new)` → `pallets_ordered`. Rows with no order are Bubble's blank per-variety placeholders and are skipped. A 0-pallet line is kept only if an arrangement record points at it — the only kind of zero line this schema has. |
 | `dailyarrangementrecords` | `arrangement_records` | Day from its pick line. Its order line is the customer's line for that variety on that day (§ 3c). If the customer never ordered the variety, a 0-pallet line is created — what `arrange_to_customer` (0040) does — and if the customer had no order that day at all, an empty open order. Records with no quantity are skipped. |
-| `dailyorder` → `order logs` | `order_submission_logs` | Bubble's log text is missing one comma; it is repaired, then stored in the shape `submit_order` writes: `[{ productVarietyId, palletsOrdered, comment }]`. An empty quantity → 0. |
+| `dailyorder` → `order logs` | `order_submission_logs` | Bubble's log text is missing one comma, and a customer's comment arrives as typed (a raw line break, a bare backslash); both are repaired, then stored in the shape `submit_order` writes: `[{ productVarietyId, palletsOrdered, comment }]`. An empty quantity → 0. |
 | `session` | `lifecycle_sessions` | Types map to `close_shop` / `end_the_day` / `historical_*` (0027). An "initiate day" session is logged seconds before its arrangement, so it belongs to the day created just after it; the others to the latest day created before them. Bubble ids are kept in `metadata`. |
 | `mainalert` | `notification_templates` | Imported as `bubble_mainalert_<id>`. No trigger reads them (§ 3b). |
 
@@ -307,3 +307,55 @@ everything created in this app since — is in
 `packages/db/.bubble-export/backups/before-bubble-import-2026-10-12T12-21-41-228Z.json`. Eight logins
 whose email is not a Bubble live user were deleted, among them two of the `SAMPLE_LOGIN_*`
 accounts; the other nine `SAMPLE_LOGIN_*` accounts are real people's logins in the live data.
+
+## 10. The live re-import (2026-12-08)
+
+Bubble **live**, exported 2026-12-07 at 22:41 UTC (00:41 on 2026-12-08 in Israel), replaced the live
+project's data again: the client had kept working in Bubble since § 9. Anything entered in Bubble
+after that export is not in this app.
+
+**Before the run:**
+- The import lock was empty.
+- Nobody but staff had used Ori since § 9. Of the logins imported then, only one office login had
+  signed in.
+- What it replaced was § 9's import plus Ori's own test activity: 13 trading days (11.11–26.12),
+  4 test logins, 7 test companies and 3 products added in Ori.
+- The developer's office login is not a Bubble user, so it was deleted too.
+
+**Skipped records:** every Bubble record left out with pallets on it is 2025 history, the same
+groups as § 9. Checked record by record against § 9's `_bubble_migration_id_map` and
+`_bubble_migration_log`:
+- 258 picked, 160 ordered and 74 arranged pallets of deleted products;
+- 109 pallets picked in January–February 2025, before Bubble had trading days.
+
+What is new since § 9 is only empty lines: 123 pick lines of one orphaned variety (its family is
+deleted in Bubble) and 14 id-only records.
+
+**Order logs:** a fix in this run recovered 7 order-log entries. Their comments held a raw line
+break or a bare backslash (`repairJsonStrings`). Six of them had been lost in § 9. The other 2,379
+entries parse exactly as before.
+
+**Passwords:** every login gets 1234 (decision of 2026-12-08). The importer refuses a temporary password under
+Supabase's 6-character minimum, so it ran with a random one per login. A second, separately checked
+transaction then set 1234 on all 80 logins, and `must_change_password` stays true. Sign-in accepts
+it (Supabase flags it as weak), and the change-password screen requires 8 or more characters.
+
+| Imported | Rows |
+| --- | ---: |
+| `companies` | 114 |
+| logins + `profiles` | 80 (80 existing, 0 created) |
+| `product_families` / `product_varieties` | 153 / 1,187 |
+| `trading_days` / `daily_arrangements` | 411 / 411 |
+| `daily_shops` | 408 |
+| `daily_picks` / `daily_pick_products` | 9,924 / 94,453 |
+| `daily_orders` / `daily_order_products` | 13,574 / 20,979 |
+| `arrangement_records` | 12,330 |
+| `order_submission_logs` | 2,386 |
+| `lifecycle_sessions` | 1,068 |
+
+**After the run:**
+- The open day is 2026-12-08, in phase `initiated`.
+- A read-only check found no duplicate orders, order lines, picks, pick lines, emails or Bubble ids,
+  and no company or login that is not from Bubble.
+- The data replaced is in
+  `packages/db/.bubble-export/backups/before-bubble-import-2026-12-07T22-45-07-589Z.json`.
