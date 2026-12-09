@@ -197,6 +197,19 @@ const PATHS = {
       <path d="M15.5 8.5V6.2a2.2 2.2 0 0 0-2.2-2.2H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3" />
     </>
   ),
+  // A speech bubble with two lines of text — the order row's "הערה" button,
+  // shown as an icon alone so the row fits one line on a phone.
+  note: (
+    <>
+      <path d="M6.2 4.5h11.6a2.2 2.2 0 0 1 2.2 2.2v8.1a2.2 2.2 0 0 1-2.2 2.2H11l-4.5 3.5V17H6.2A2.2 2.2 0 0 1 4 14.8V6.7a2.2 2.2 0 0 1 2.2-2.2z" />
+      <path d="M8 9h8M8 12.5h5" />
+    </>
+  ),
+  // A five-pointed star — the order row's "מגדל מועדף" button. Filled (a
+  // `fill-current` class) once a grower is chosen.
+  star: (
+    <path d="m12 3.8 2.53 5.13 5.67.82-4.1 4 .97 5.64L12 16.73l-5.07 2.66.97-5.64-4.1-4 5.67-.82z" />
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
