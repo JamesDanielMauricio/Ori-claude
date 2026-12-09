@@ -11,6 +11,7 @@ import {
   toSavedLines,
   type DraftLine,
 } from "@/components/grower/pick-draft";
+import { SearchBox } from "@/components/arrangement/search-box";
 import { ActionBar } from "@/components/reference-data/action-bar";
 import { inputClassName } from "@/components/reference-data/form-field";
 import { Icon } from "@/components/ui/icon";
@@ -283,6 +284,7 @@ export function PickLinesEditor({
   sticky = false,
   readOnly = false,
   collapsible = true,
+  searchable = false,
 }: {
   dailyPickId: string;
   pickStatus: "draft" | "submitted" | "closed";
@@ -344,6 +346,12 @@ export function PickLinesEditor({
   // a plain label, so the office edits a grower's pick without opening
   // families one by one (owner's request, 2026-12-09).
   collapsible?: boolean;
+  // A product search above the families, pinned to the top of the scroll
+  // area. On in the backoffice's GrowerPickDialog (owner's request,
+  // 2026-12-09), where every family is open and a grower's list is long.
+  // It only narrows what is shown: a line edited and then searched out of
+  // view keeps its edit, and "שמור" saves every line as before.
+  searchable?: boolean;
 }) {
   const supabase = createClient();
   const queryClient = useQueryClient();
@@ -363,6 +371,7 @@ export function PickLinesEditor({
   // the draft/query: it survives a save or a refetch, only resetting when
   // this component itself unmounts (e.g. the oversight dialog closes).
   const [expandedFamilyIds, setExpandedFamilyIds] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
 
   function toggleFamily(familyId: string) {
     setExpandedFamilyIds((current) => {
@@ -495,6 +504,26 @@ export function PickLinesEditor({
     [linesQuery.data, draft],
   );
 
+  // The families on screen: all of them, or those the search matches. As in
+  // the products grid's search (filterMatrixRows), a product matches by its
+  // own name or its family's; a family whose name matches shows all its
+  // products, any other only the matching ones.
+  const shownFamilies = useMemo(() => {
+    const needle = search.trim().toLocaleLowerCase("he");
+    if (!needle) return families;
+    const matches = (text: string) => text.toLocaleLowerCase("he").includes(needle);
+    return families
+      .map((family) =>
+        matches(family.familyName)
+          ? family
+          : {
+              ...family,
+              varieties: family.varieties.filter((variety) => matches(variety.varietyName)),
+            },
+      )
+      .filter((family) => family.varieties.length > 0);
+  }, [families, search]);
+
   // What PickConfirmationDialog lists: the same draft, same grouping, as
   // numbers rather than input text ("8.00" from Postgres and a typed "8" both
   // show as 8), keeping only lines with a quantity or a comment — see the
@@ -579,8 +608,41 @@ export function PickLinesEditor({
 
   return (
     <div className="flex flex-col gap-4">
+      {searchable && (
+        // Pinned under the popup's header while the families scroll: the
+        // popup's body is the scroll area, and its top padding (py-5) is
+        // pulled in so the box sits flush against the header, on a white
+        // band that hides the rows passing beneath it.
+        <div className="sticky -top-5 z-10 -mx-6 -mt-5 -mb-1 bg-surface px-6 pt-5 pb-3">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="חיפוש מוצר"
+            placeholder="חיפוש מוצר…"
+            // In a popup, Esc also closes the popup — and an unsaved pick
+            // with it. While the box holds text, Esc only empties it: the
+            // keydown's default is cancelled, which is what stops the
+            // dialog closing, and the box is emptied here instead (SearchBox
+            // leaves a cancelled Esc alone). On an empty box Esc closes the
+            // popup as usual.
+            inputProps={{
+              onKeyDown: (event) => {
+                if (event.key === "Escape" && search !== "") {
+                  event.preventDefault();
+                  setSearch("");
+                }
+              },
+            }}
+          />
+        </div>
+      )}
+      {shownFamilies.length === 0 && (
+        <p className="py-6 text-center text-sm text-ink-muted">
+          <span>אין מוצרים שתואמים לחיפוש.</span>
+        </p>
+      )}
       <div className="flex flex-col gap-3">
-        {families.map((family) => {
+        {shownFamilies.map((family) => {
           const expanded = !collapsible || expandedFamilyIds.has(family.familyId);
           // Whether any variety in this family holds stock (holdsStock above:
           // a pick or a leftover). Its row is then highlighted green, so

@@ -7,7 +7,11 @@ import type {
   BoardVarietyRow,
 } from "@/components/arrangement/board-data";
 
-import { buildStockVsOrders } from "./stock-vs-orders-data";
+import {
+  arrangeStockVsOrders,
+  buildStockVsOrders,
+  type StockVsOrdersFamily,
+} from "./stock-vs-orders-data";
 
 // The day's data exactly as the products grid's query returns it (see
 // arrangementQueries.matrix): picks with their lines, orders with theirs, a
@@ -252,5 +256,76 @@ describe("buildStockVsOrders", () => {
     ).toEqual([[3, 0]]);
     expect(result.lackingProducts).toBe(0);
     expect(result.lackingPallets).toBe(0);
+  });
+});
+
+describe("arrangeStockVsOrders", () => {
+  const row = (varietyId: string, varietyName: string, notOrdered: number) => ({
+    varietyId,
+    varietyName,
+    stock: Math.max(notOrdered, 0),
+    ordered: Math.max(-notOrdered, 0),
+    notOrdered,
+  });
+  // Alphabetical, as buildStockVsOrders hands them over.
+  const families: StockVsOrdersFamily[] = [
+    {
+      familyId: "f-onion",
+      familyName: "בצל",
+      imageUrl: null,
+      rows: [row("v-onion", "מובחר", -1)],
+    },
+    {
+      familyId: "f-cabbage",
+      familyName: "כרוב אדום",
+      imageUrl: null,
+      rows: [row("v-alouf", "אלוף", 2), row("v-lazari", "ללזרי", 5)],
+    },
+    {
+      familyId: "f-white",
+      familyName: "כרוב לבן",
+      imageUrl: null,
+      rows: [row("v-white-alouf", "אלוף", 3), row("v-tray", "מגש", -4)],
+    },
+  ];
+  const shape = (shown: StockVsOrdersFamily[]) =>
+    shown.map((family) => [family.familyName, family.rows.map((r) => r.notOrdered)]);
+
+  it("by default puts the most pallets not ordered yet first: inside each family, and the families by the product that leads each", () => {
+    expect(shape(arrangeStockVsOrders(families, "notOrdered", ""))).toEqual([
+      ["כרוב אדום", [5, 2]],
+      ["כרוב לבן", [3, -4]],
+      ["בצל", [-1]],
+    ]);
+  });
+
+  it("by shortage puts the most ordered beyond stock first, the same way", () => {
+    expect(shape(arrangeStockVsOrders(families, "shortage", ""))).toEqual([
+      ["כרוב לבן", [-4, 3]],
+      ["בצל", [-1]],
+      ["כרוב אדום", [2, 5]],
+    ]);
+  });
+
+  it("orders families with the same leading gap by name, and leaves what it was given as it was", () => {
+    const tied = families.map((family) => ({ ...family, rows: [row(family.familyId, "x", 1)] }));
+    expect(arrangeStockVsOrders(tied, "notOrdered", "").map((f) => f.familyName)).toEqual([
+      "בצל",
+      "כרוב אדום",
+      "כרוב לבן",
+    ]);
+    expect(families[1]!.rows.map((r) => r.notOrdered)).toEqual([2, 5]);
+  });
+
+  it("searches products by their own name or their family's: a matching family keeps all its products, others keep the matching ones, and the rest go", () => {
+    expect(shape(arrangeStockVsOrders(families, "notOrdered", " כרוב "))).toEqual([
+      ["כרוב אדום", [5, 2]],
+      ["כרוב לבן", [3, -4]],
+    ]);
+    expect(shape(arrangeStockVsOrders(families, "notOrdered", "אלוף"))).toEqual([
+      ["כרוב לבן", [3]],
+      ["כרוב אדום", [2]],
+    ]);
+    expect(arrangeStockVsOrders(families, "notOrdered", "אבטיח")).toEqual([]);
   });
 });

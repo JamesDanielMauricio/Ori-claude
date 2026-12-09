@@ -136,15 +136,15 @@ test.describe("Backoffice — Customer Order Status", () => {
 
     await page.reload();
     await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
-    // A family the customer ordered from now starts open (order-lines-editor
-    // `orderedFamilyIds`).
-    await expect(
-      page
-        .locator("dialog[open] li")
-        .filter({ hasText: grower.familyName })
-        .locator("button[aria-expanded]")
-        .first(),
-    ).toHaveAttribute("aria-expanded", "true");
+    // Every family starts closed, the ordered ones included (owner's request,
+    // 2026-12-09; they are sorted first), so it is opened to read the line.
+    const reopenedToggle = page
+      .locator("dialog[open] li")
+      .filter({ hasText: grower.familyName })
+      .locator("button[aria-expanded]")
+      .first();
+    await expect(reopenedToggle).toHaveAttribute("aria-expanded", "false");
+    await reopenedToggle.click();
     // Read back off this fixture's own row, not "the number input in the
     // dialog": the dialog carries the whole catalogue, so that is one input
     // per variety in it.

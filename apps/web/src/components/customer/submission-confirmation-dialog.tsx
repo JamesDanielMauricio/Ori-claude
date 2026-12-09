@@ -65,41 +65,45 @@ export function SubmissionConfirmationDialog({
                   {family.varieties.map((variety) => (
                     <li
                       key={variety.variety_id}
-                      className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/60 px-4 py-3 last:border-b-0"
+                      // Three columns (owner's request, 2026-12-09): the name,
+                      // the price in the middle of the line, the quantity at
+                      // the end. The two outer columns share what is left
+                      // equally, so the price sits in the exact centre
+                      // whatever the name's length; `minmax(0, …)` lets a long
+                      // name wrap inside its column instead of pushing the
+                      // others out.
+                      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 border-b border-border/60 px-4 py-3 last:border-b-0"
                     >
-                      {/* Wraps rather than truncating, and `min-w-32` rather
-                          than `min-w-0` so the name keeps a floor before the
-                          figures drop onto their own line — the same reasoning
-                          as the pick dialog's row. Someone checking an order
-                          needs the whole name: two sizes of one variety differ
-                          only at the end of it. */}
-                      <span className="min-w-32 flex-1 break-words text-sm font-medium text-ink">
+                      {/* Wraps rather than truncating: someone checking an
+                          order needs the whole name, as two sizes of one
+                          variety differ only at the end of it. */}
+                      <span className="break-words text-sm font-medium text-ink">
                         {formatVarietyName(variety.variety_name, variety.sizes)}
                         {!variety.is_orderable && (
                           <span className="ms-2 text-xs text-danger">(אזל מהמלאי)</span>
                         )}
                       </span>
-                      <span className="flex shrink-0 items-baseline gap-4">
-                        {formatPrice(variety) && (
-                          <span className="text-sm text-ink-muted">{formatPrice(variety)}</span>
-                        )}
-                        {/* The quantity, typeset like the pick dialog's figures:
-                            a bold tabular number with its label small and
-                            quiet beside it. The space between the two spans is
-                            a real text node, so it reads "12 משטחים", not
-                            "12משטחים". */}
-                        <span className="text-sm">
-                          <span className="font-semibold tabular-nums text-ink">
-                            {variety.pallets_ordered}
-                          </span>{" "}
-                          <span className="text-xs text-ink-subtle">משטחים</span>
-                        </span>
+                      {/* The price and the quantity are what is being agreed
+                          to, so they are the line's strongest type. An empty
+                          middle cell when the line has no price keeps the
+                          quantity in its column. */}
+                      <span className="text-center text-base font-semibold tabular-nums text-ink">
+                        {formatPrice(variety) ?? ""}
+                      </span>
+                      {/* A bold number with its label beside it. The space
+                          between the two spans is a real text node, so it
+                          reads "12 משטחים", not "12משטחים". */}
+                      <span className="justify-self-end whitespace-nowrap text-sm">
+                        <span className="text-lg font-bold tabular-nums text-ink">
+                          {variety.pallets_ordered}
+                        </span>{" "}
+                        <span className="text-sm font-medium text-ink-muted">משטחים</span>
                       </span>
                       {/* The line's comment goes out with it, so it is read
-                          over with it too — as in the pick dialog. `w-full`
-                          gives it a line of its own under the figures. */}
+                          over with it too — as in the pick dialog. Across all
+                          three columns, on a line of its own under them. */}
                       {variety.comment && (
-                        <p className="w-full break-words text-xs text-ink-muted">
+                        <p className="col-span-3 break-words text-xs text-ink-muted">
                           הערה: {variety.comment}
                         </p>
                       )}

@@ -57,7 +57,7 @@ describe("StockVsOrdersList", () => {
     expect(html).toContain("<span>מוצר אחד עם מלאי שטרם הוזמן · 6 משטחים</span>");
   });
 
-  it("shows each family's band followed by its products, in the order it is given", () => {
+  it("shows each family's band followed by its products, the most pallets not ordered yet first", () => {
     const html = renderToStaticMarkup(<StockVsOrdersList data={data} />);
 
     const positions = ["מנגו", "קיט 10-12", "לימון", "לימון 100", "מלון", "גליה"].map((text) =>
@@ -65,6 +65,14 @@ describe("StockVsOrdersList", () => {
     );
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
+  it("offers a product search and the two orders, the default one pressed", () => {
+    const html = renderToStaticMarkup(<StockVsOrdersList data={data} />);
+
+    expect(html).toContain('placeholder="חיפוש מוצר…"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span>מלאי שטרם הוזמן<\/span>/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*><span>חוסר במלאי<\/span>/);
   });
 
   it("leads each family's band with the family's picture", () => {

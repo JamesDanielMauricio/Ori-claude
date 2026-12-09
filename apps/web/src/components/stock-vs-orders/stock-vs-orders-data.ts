@@ -56,7 +56,10 @@ export interface StockVsOrdersFamily {
 }
 
 export interface StockVsOrders {
-  /** Every family with a product to list, in catalog (alphabetical) order. */
+  /**
+   * Every family with a product to list, in catalog (alphabetical) order.
+   * The screen re-orders and searches them (arrangeStockVsOrders).
+   */
   families: StockVsOrdersFamily[];
   /** How many products still have stock nobody has ordered (a gap above 0). */
   lackingProducts: number;
@@ -170,4 +173,61 @@ export function buildStockVsOrders({
   }
 
   return { families, lackingProducts, lackingPallets };
+}
+
+/**
+ * The screen's two orders (owner's request, 2026-12-09):
+ *   notOrdered — the most pallets nobody has ordered yet first: what still
+ *                needs selling. The default.
+ *   shortage   — the most ordered beyond stock (the most negative gap)
+ *                first: what is missing.
+ */
+export type StockVsOrdersSort = "notOrdered" | "shortage";
+
+/**
+ * The families as the screen shows them: cut to a product search, then put
+ * in the chosen order.
+ *
+ * The search matches a product's name or its family's name, as the products
+ * grid's search does (filterMatrixRows): a family whose name matches keeps
+ * all its products, any other keeps only the products whose name matches,
+ * and a family left with none is dropped.
+ *
+ * Families stay whole under their band, because a product's name alone
+ * ("אלוף", "סיטון") is shared across families. Inside a family its products
+ * are in the chosen order; the families are ordered by the product that
+ * leads each, so the first row on the screen is the day's biggest gap of
+ * that kind. Ties go by name, then id, so rows never swap places when the
+ * screen re-reads the day after somebody saves.
+ */
+export function arrangeStockVsOrders(
+  families: readonly StockVsOrdersFamily[],
+  sort: StockVsOrdersSort,
+  query: string,
+): StockVsOrdersFamily[] {
+  const needle = query.trim().toLocaleLowerCase("he");
+  const matches = (text: string) => text.toLocaleLowerCase("he").includes(needle);
+  // notOrdered: biggest first; shortage: smallest (most negative) first.
+  const direction = sort === "notOrdered" ? -1 : 1;
+  const byGap = (a: StockVsOrdersRow, b: StockVsOrdersRow) =>
+    direction * (a.notOrdered - b.notOrdered) ||
+    a.varietyName.localeCompare(b.varietyName, "he") ||
+    a.varietyId.localeCompare(b.varietyId);
+
+  const shown: StockVsOrdersFamily[] = [];
+  for (const family of families) {
+    const rows =
+      !needle || matches(family.familyName)
+        ? [...family.rows]
+        : family.rows.filter((row) => matches(row.varietyName));
+    if (rows.length === 0) continue;
+    rows.sort(byGap);
+    shown.push({ ...family, rows });
+  }
+  return shown.sort(
+    (a, b) =>
+      direction * (a.rows[0]!.notOrdered - b.rows[0]!.notOrdered) ||
+      a.familyName.localeCompare(b.familyName, "he") ||
+      a.familyId.localeCompare(b.familyId),
+  );
 }

@@ -30,10 +30,11 @@ export function FormField({
 // field visibly "activates" instead of gaining a halo that overlaps its
 // neighbor in a tight two-column form.
 //
-// The resting fill is `surface-muted`, going white only on focus. A form of
-// white boxes on a white card has to rely entirely on its borders to show
-// where the fields are; a recessed fill makes them legible as inputs at a
-// glance, and the shift to white on focus is then a real signal.
+// White at rest, as is customary, and grey (`surface-muted`) only when the
+// field is disabled: grey says "you cannot edit this" (owner's request,
+// 2026-12-09), so an editable field is never grey. On a white card the
+// field is told apart by its ring, its recessed top shadow and, on focus,
+// the accent ring.
 //
 // Three things carry the "considered object" feel rather than "browser
 // default in a nicer colour":
@@ -61,7 +62,7 @@ export function FormField({
 // Tailwind emits both classes at equal specificity and the winner depends on
 // their order in the generated sheet rather than on the order written here.)
 export const inputClassName =
-  "field-control h-10 rounded-md bg-surface-muted px-3.5 text-sm text-ink caret-accent ring-1 ring-inset ring-border-strong shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)] transition-[background-color,box-shadow,color] duration-200 ease-[cubic-bezier(0.22,0.61,0.36,1)] hover:bg-surface hover:ring-ink-subtle focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent-bright focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent-bright)_18%,transparent)] disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted disabled:shadow-none disabled:ring-border";
+  "field-control h-10 rounded-md bg-surface px-3.5 text-sm text-ink caret-accent ring-1 ring-inset ring-border-strong shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)] transition-[background-color,box-shadow,color] duration-200 ease-[cubic-bezier(0.22,0.61,0.36,1)] hover:ring-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent-bright focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent-bright)_18%,transparent)] disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted disabled:shadow-none disabled:ring-border";
 
 // The checkbox, which is the one control the skin above can't help: a native
 // checkbox ignores every property that matters (fill, radius, ring) and
