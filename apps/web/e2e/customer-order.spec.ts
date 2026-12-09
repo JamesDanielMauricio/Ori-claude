@@ -142,13 +142,13 @@ test.describe("Customer — order + history", () => {
     // Rows render collapsed (image + name + chevron); the quantity box and
     // comment control only exist once a row is expanded. The quantity is a
     // typed number in steps of 0.1 (workbook Task 35), with the most the
-    // customer can order shown beside it.
+    // customer can order written under the product's name.
     await familyToggle.click();
     // One box = one variety row under this family. That IS the assertion the
     // row count used to make: the depleted sibling is absent.
     const quantityBox = familyItem.getByRole("spinbutton");
     await expect(quantityBox).toHaveCount(1);
-    await expect(familyItem.getByText(/^מקסימום \d/)).toBeVisible();
+    await expect(familyItem.getByText(/^אפשר להזמין עד \d/)).toBeVisible();
 
     // No "ערוך" gate: the shop is open, so the order is editable, full stop
     // (routes/customer/order.tsx's isOrderEditable). The box is live
