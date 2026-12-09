@@ -79,7 +79,7 @@ test.describe("Grower — daily picking input", () => {
 
     // Scoped by aria-label, not `input[type="number"]` — the row now also
     // carries a leftover-pallets input of the same type (pick-lines-editor.tsx).
-    const palletsInput = page.getByLabel("פלטות שנקטפו");
+    const palletsInput = page.getByLabel("משטחים שנקטפו");
     const commentInput = page.locator('input[type="text"]');
 
     // "שמור" is the only button — the separate "שלח ליקוט" is gone, because
@@ -87,7 +87,7 @@ test.describe("Grower — daily picking input", () => {
     await expect(page.getByRole("button", { name: "שלח ליקוט" })).toHaveCount(0);
 
     await palletsInput.fill("12");
-    await page.getByLabel("פלטות עודף").fill("3");
+    await page.getByLabel("משטחי עודף").fill("3");
     await commentInput.fill("gate code 4321");
     // `exact` throughout: the popup's own confirm button is "שמור ושלח",
     // which a substring match on "שמור" would also hit.
@@ -173,7 +173,7 @@ test.describe("Grower — daily picking input", () => {
     // Families are collapsed by default — expand the fixture's one family
     // before its inputs are interactable.
     await page.locator("main").getByRole("button", { expanded: false }).click();
-    const palletsInput = page.getByLabel("פלטות שנקטפו");
+    const palletsInput = page.getByLabel("משטחים שנקטפו");
     const commentInput = page.locator('input[type="text"]');
     await palletsInput.fill("3");
     await commentInput.fill("baseline comment");

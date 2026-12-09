@@ -110,7 +110,7 @@ function familiesWithSavedStock(rows: PickProductLineRow[]): Set<string> {
 // above the field.
 //
 // The caption is `aria-hidden` and the input keeps its own `aria-label`.
-// Assistive tech is already told "פלטות שנקטפו — <variety>", which names the
+// Assistive tech is already told "משטחים שנקטפו — <variety>", which names the
 // column AND the row; announcing a bare "נקטף" on top of that would be a
 // second, vaguer name for the same field. The caption exists for the eye
 // only, which is the sense that lost the information when the header hid.
@@ -213,7 +213,7 @@ export const PickVarietyRow = memo(function PickVarietyRow({
       <NumberCell
         caption="נקטף"
         disabled={locked}
-        ariaLabel={`פלטות שנקטפו — ${variety.varietyName}`}
+        ariaLabel={`משטחים שנקטפו — ${variety.varietyName}`}
         value={variety.pallets}
         onChange={(next) => onUpdate(variety.id, { pallets: next })}
       />
@@ -230,7 +230,7 @@ export const PickVarietyRow = memo(function PickVarietyRow({
       <NumberCell
         caption="עודף"
         disabled={locked}
-        ariaLabel={`פלטות עודף — ${variety.varietyName}`}
+        ariaLabel={`משטחי עודף — ${variety.varietyName}`}
         value={variety.leftover}
         onChange={(next) => onUpdate(variety.id, { leftover: next })}
       />

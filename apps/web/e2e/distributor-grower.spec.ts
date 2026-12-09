@@ -110,12 +110,12 @@ test.describe("Backoffice — Grower Inventory Status", () => {
 
     // Scoped by aria-label, not `input[type="number"]` — the row now also
     // carries a leftover-pallets input of the same type (pick-lines-editor.tsx).
-    const palletsInput = page.locator("dialog[open]").getByLabel("פלטות שנקטפו");
+    const palletsInput = page.locator("dialog[open]").getByLabel("משטחים שנקטפו");
     await expect(palletsInput).toBeEnabled();
     const commentInput = page.locator('dialog[open] input[type="text"]');
     const editorDialog = page.getByRole("dialog", { name: `מלאי — ${growerName}` });
     await palletsInput.fill("8");
-    await editorDialog.getByLabel("פלטות עודף").fill("2");
+    await editorDialog.getByLabel("משטחי עודף").fill("2");
     await commentInput.fill("distributor-entered note");
     // `exact`: the review popup's own confirm button is "שמור ושלח", which a
     // substring match on "שמור" would also hit.
@@ -164,8 +164,8 @@ test.describe("Backoffice — Grower Inventory Status", () => {
 
     await page.reload();
     await page.getByRole("button", { name: `ערוך את מלאי ${growerName}` }).click();
-    await expect(page.locator("dialog[open]").getByLabel("פלטות שנקטפו")).toHaveValue("9");
-    await expect(page.locator("dialog[open]").getByLabel("פלטות עודף")).toHaveValue("2");
+    await expect(page.locator("dialog[open]").getByLabel("משטחים שנקטפו")).toHaveValue("9");
+    await expect(page.locator("dialog[open]").getByLabel("משטחי עודף")).toHaveValue("2");
     await expect(page.locator('dialog[open] input[type="text"]')).toHaveValue(
       "distributor-entered note",
     );
