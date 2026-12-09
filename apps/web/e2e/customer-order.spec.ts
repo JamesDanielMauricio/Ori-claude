@@ -170,7 +170,7 @@ test.describe("Customer — order + history", () => {
 
     await page.getByRole("button", { name: "שמור" }).click();
     await expect(page.getByText("אישור הזמנה")).toBeVisible();
-    await expect(page.getByText("2.5 פלטות")).toBeVisible();
+    await expect(page.getByText("2.5 משטחים")).toBeVisible();
 
     await page.getByRole("button", { name: "שלח הזמנה" }).click();
     await expect(page.getByText("ההזמנה נשלחה.")).toBeVisible();
