@@ -86,13 +86,13 @@ export function SubmissionConfirmationDialog({
                         {/* The quantity, typeset like the pick dialog's figures:
                             a bold tabular number with its label small and
                             quiet beside it. The space between the two spans is
-                            a real text node, so it reads "12 פלטות", not
-                            "12פלטות". */}
+                            a real text node, so it reads "12 משטחים", not
+                            "12משטחים". */}
                         <span className="text-sm">
                           <span className="font-semibold tabular-nums text-ink">
                             {variety.pallets_ordered}
                           </span>{" "}
-                          <span className="text-xs text-ink-subtle">פלטות</span>
+                          <span className="text-xs text-ink-subtle">משטחים</span>
                         </span>
                       </span>
                       {/* The line's comment goes out with it, so it is read
