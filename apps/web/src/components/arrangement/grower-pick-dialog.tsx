@@ -83,6 +83,9 @@ export function GrowerPickDialog({
           // Every family open, no chevrons: the office edits the whole pick
           // at once.
           collapsible={false}
+          // With every family open the list is long, so a product search
+          // sits above it (owner's request, 2026-12-09).
+          searchable
         />
       )}
     </Dialog>

@@ -76,32 +76,23 @@ export function OrderProductList({
   onChangePallets,
   onOpenComment,
   onChooseGrower,
-  initiallyExpandedIds,
 }: {
   families: OrderFamilyRow[];
   editable: boolean;
-  // The families open when the list first mounts; read once, after which
-  // opening and closing is the user's alone. Omitted = all closed.
-  initiallyExpandedIds?: ReadonlySet<string>;
   onChangePallets?: (varietyId: string, value: string) => void;
   onOpenComment?: (varietyId: string) => void;
   onChooseGrower?: (varietyId: string) => void;
 }) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(initiallyExpandedIds));
+  // One family open at a time, and none to begin with (owner's request,
+  // 2026-12-09): opening a family closes the one that was open, so a long
+  // catalogue never fills up with open families to scroll past.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   // The picture a "לחצו כאן לתמונה עדכנית" link opened (migration 0094). The
   // state setter is passed to the memoized rows as is, so it never changes.
   const [pictureFor, setPictureFor] = useState<{ name: string; url: string } | null>(null);
 
   function toggle(familyId: string) {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (next.has(familyId)) {
-        next.delete(familyId);
-      } else {
-        next.add(familyId);
-      }
-      return next;
-    });
+    setExpandedId((current) => (current === familyId ? null : familyId));
   }
 
   return (
@@ -114,7 +105,7 @@ export function OrderProductList({
     <>
       <ul className="@container">
         {families.map((family, familyIndex) => {
-          const isOpen = expandedIds.has(family.familyId);
+          const isOpen = expandedId === family.familyId;
           // Whether any variety in this family already carries a quantity. Its
           // row is then highlighted green, so a user scrolling a long catalog
           // can see what they've already filled in without opening every
