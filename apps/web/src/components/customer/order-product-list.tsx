@@ -22,7 +22,8 @@ export interface OrderVarietyRow {
   // עדכנית". Null or absent: no picture, no link.
   imageUrl?: string | null;
   // The most this customer can have on this line right now (order-draft.ts's
-  // orderLimit), shown beside the quantity box as "מקסימום". Given only on
+  // orderLimit), shown under the product's name and price as "אפשר להזמין
+  // עד N". Given only on
   // the customer's own order screen: staff ordering on a customer's behalf
   // may deliberately go past it (submit_order never holds them to it), and
   // the read-only historical view builds its rows from already-submitted
@@ -67,9 +68,10 @@ export interface OrderFamilyRow {
 // Task 35: a fraction of a pallet can be ordered). It replaced a dropdown on
 // the customer's own screen, which would have needed ten options per pallet.
 // What the dropdown did there — keep a customer from asking for more than
-// they may have — is now the row's `limit`: shown beside the box, the box
-// turned red when it is passed, and the send stopped until it is lowered
-// (OrderLinesEditor). A row without a `limit` has no ceiling to show.
+// they may have — is now the row's `limit`: written under the product's
+// name, the row turned red with a warning in words when it is passed, and
+// the send stopped until it is lowered (OrderLinesEditor). A row without a
+// `limit` has no ceiling to show.
 export function OrderProductList({
   families,
   editable,
@@ -215,9 +217,9 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   onOpenPicture?: ((picture: { name: string; url: string }) => void) | undefined;
 }) {
   const limit = variety.limit;
-  // More than this customer may have on the line now: the
-  // box and the limit beside it turn red, and the send
-  // stops until it is lowered (OrderLinesEditor).
+  // More than this customer may have on the line now: the row
+  // turns red, the limit line under the name becomes a warning,
+  // and the send stops until it is lowered (OrderLinesEditor).
   const overLimit = limit !== undefined && Number(variety.pallets || 0) > limit;
   const limitId = `order-limit-${variety.varietyId}`;
   const showsGrowerButton = editable && variety.choosesGrower === true;
@@ -230,38 +232,47 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   // which of its products are filled in — the family's green says only that
   // one is. It reads the typed box, so it follows typing. No hover colour on
   // a highlighted row: the hover's lighter surface would wipe the green out
-  // from under the pointer.
+  // from under the pointer. A line over its limit is red instead of green:
+  // a tint across the whole row, as the warning under the name is, so the
+  // problem is found by scrolling, not only by reading each box.
   const hasQuantity = Number(variety.pallets || 0) > 0;
+  const rowTone = overLimit ? "bg-danger-soft" : hasQuantity ? "bg-accent-soft" : "hover:bg-surface";
   const noteText = variety.comment ? "עריכת הערה" : "הוספת הערה";
   const growerText = preferredGrowerText ?? `בחירת ${PREFERRED_GROWER_LABEL}`;
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 @2xl:gap-x-3 ${
-        hasQuantity ? "bg-accent-soft" : "hover:bg-surface"
-      }`}
+      className={`flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 @2xl:gap-x-3 ${rowTone}`}
     >
-      {/* One line from a 320px list, i.e. any phone from 360px
-          (owner's request, 2026-12-09): the name, the הערה and
-          מגדל מועדף buttons as icons (40px each), and the
-          quantity box, 96px wide below `@2xl` with the limit
-          under it rather than beside it. That is 144px of
-          controls and 8px gaps, 192 with the grower button, so
-          on a 375px phone (a 335px list) the name keeps 151px,
-          or 103 with the grower button; a longer name wraps
-          onto a second line of its own column. Below 320 the
-          name takes the whole line (`w-full`) and the controls
-          wrap under it, as every row did before.
+      {/* Always one line, at every width (owner's request,
+          2026-12-09): the name's column, then the הערה and מגדל
+          מועדף buttons as icons (40px each), then the quantity
+          box. The name's column is `flex-1 min-w-0` — a zero
+          basis that may shrink to nothing — so it gives way and
+          wraps its own words, and never pushes the controls onto
+          a second line. (Below a 320px list the name used to take
+          the whole line and the controls wrapped under it, so on
+          a phone under 360px every row broke in two and grew from
+          84px to 134px.) `flex-wrap` stays for the read-only
+          order's comment, which takes a line of its own.
+
+          The box is 96px, or 72px below `@2xs` (a 288px list: a
+          320px phone) so the name keeps room there even beside
+          the grower button: on a 320px phone that leaves the name
+          120px, or 72 with the grower button. A box with a pack
+          type stays 96px: its "משטחים" / "ארגזים" label needs the
+          room. The limit is written under the name and price, not
+          under or beside the box, so the controls are one row of
+          44px-high targets and the row is no taller than its text.
 
           From `@2xl` (a 672px list: desktop, and the בשם לקוח
           popup) the controls are wrapped in a box as wide as
           the name's, so the price between the two sits in the
           middle of the row (owner's request, 2026-12-09); the
-          box is 128px with the limit beside it there, so the
-          controls are at most 312px and the name and the box
-          get about 278px each. Below `@2xl` the wrapper is
-          `contents`, the controls are the row's own flex
-          items, and the price stays under the name. */}
-      <div className="w-full min-w-0 @xs:w-auto @xs:flex-1">
+          quantity box is 128px there, so the controls are at
+          most 232px. Below `@2xl` the wrapper is `contents`, the
+          controls are the row's own flex items, and the price
+          stays under the name. */}
+      <div className="min-w-0 flex-1">
         {/* A wrapping flex row, not an inline badge after the
             name. Inline, a narrow row broke the badge's two
             words across lines and turned the pill into a
@@ -275,6 +286,32 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
         {variety.priceLabel && (
           <p className="mt-0.5 text-sm font-medium @2xl:hidden">{variety.priceLabel}</p>
         )}
+        {/* The most this customer can have on the line, as a
+            sentence under the price (it used to be "מקסימום N"
+            under the box), tied to the box for screen readers by
+            its id. Passed, it becomes a warning in words with an
+            icon, not only a colour change. Each state is a whole
+            element of its own, swapped as one, and its number is
+            the only child of its own span: Chrome's page
+            translation replaces text nodes, and React removing a
+            loose text node it no longer owns takes the screen
+            down (see the error boundaries). */}
+        {limit !== undefined &&
+          (overLimit ? (
+            <p
+              key="over"
+              id={limitId}
+              className="mt-0.5 flex items-start gap-1 text-xs font-semibold text-danger"
+            >
+              <Icon name="alertCircle" className="mt-px h-3.5 w-3.5 shrink-0" />
+              <span>{`אפשר להזמין רק עד ${limit}`}</span>
+            </p>
+          ) : (
+            <p key="within" id={limitId} className="mt-0.5 text-xs font-medium text-ink-muted">
+              <span>אפשר להזמין עד </span>
+              <span className="font-bold text-ink">{limit}</span>
+            </p>
+          ))}
         {/* Shown on read-only orders too: looking at a picture changes nothing. */}
         {variety.imageUrl && (
           <button
@@ -333,48 +370,34 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
           </button>
         )}
         {/* Quantity + pack type together, matching the reference
-          design's single pill-shaped control, and — on the
-          customer's own screen — the most they can have on
-          the line, tied to the box for screen readers: under
-          the box below `@2xl`, beside it from there. The box
-          itself takes one decimal place: limitToOneDecimal cuts
-          anything finer as it is typed or pasted. */}
-        <div className="flex shrink-0 flex-col items-stretch gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-2">
-          <div className="relative">
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              inputMode="decimal"
-              {...(limit === undefined ? {} : { max: limit })}
-              disabled={!editable}
-              aria-label={`כמות ${variety.packType ? PACK_TYPE_LABEL[variety.packType] : "משטחים"} — ${variety.varietyName}`}
-              aria-describedby={limit === undefined ? undefined : limitId}
-              aria-invalid={overLimit || undefined}
-              className={`${inputClassName} w-24 ps-3 font-semibold @2xl:w-32 ${
-                variety.packType ? "pe-12 @2xl:pe-14" : "pe-3"
-              } ${overLimit ? "ring-danger focus:ring-danger" : ""}`}
-              value={variety.pallets}
-              onWheel={blockWheel}
-              onChange={(event) =>
-                onChangePallets?.(variety.varietyId, limitToOneDecimal(event.target.value))
-              }
-            />
-            {variety.packType && (
-              <span className="pointer-events-none absolute inset-y-0 end-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
-                {PACK_TYPE_LABEL[variety.packType]}
-              </span>
-            )}
-          </div>
-          {limit !== undefined && (
-            <span
-              id={limitId}
-              // Beside the box, a fixed width, so the box sits in
-              // the same place on every row whatever the number's
-              // length; under it, centred on it.
-              className={`shrink-0 text-center text-xs font-medium @2xl:min-w-[4.5rem] @2xl:text-start ${overLimit ? "text-danger" : "text-ink-muted"}`}
-            >
-              מקסימום {limit}
+          design's single pill-shaped control. 44px high (`h-11`,
+          as the arrangement grid's phone boxes): it repeats once
+          per row, so it is what gets tapped. The box takes one
+          decimal place: limitToOneDecimal cuts anything finer as
+          it is typed or pasted. */}
+        <div className="relative shrink-0">
+          <input
+            type="number"
+            min="0"
+            step="0.1"
+            inputMode="decimal"
+            {...(limit === undefined ? {} : { max: limit })}
+            disabled={!editable}
+            aria-label={`כמות ${variety.packType ? PACK_TYPE_LABEL[variety.packType] : "משטחים"} — ${variety.varietyName}`}
+            aria-describedby={limit === undefined ? undefined : limitId}
+            aria-invalid={overLimit || undefined}
+            className={`${inputClassName} h-11 ps-3 font-semibold @2xl:w-32 ${
+              variety.packType ? "w-24 pe-12 @2xl:pe-14" : "w-18 pe-3 @2xs:w-24"
+            } ${overLimit ? "ring-danger focus:ring-danger" : ""}`}
+            value={variety.pallets}
+            onWheel={blockWheel}
+            onChange={(event) =>
+              onChangePallets?.(variety.varietyId, limitToOneDecimal(event.target.value))
+            }
+          />
+          {variety.packType && (
+            <span className="pointer-events-none absolute inset-y-0 end-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
+              {PACK_TYPE_LABEL[variety.packType]}
             </span>
           )}
         </div>

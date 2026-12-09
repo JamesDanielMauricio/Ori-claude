@@ -86,3 +86,46 @@ describe("OrderProductList product rows", () => {
     expect(varietyRows().some((row) => hasShadow(row.classes))).toBe(false);
   });
 });
+
+// James, 2026-12-09: the most a customer can order was a small "מקסימום N"
+// under the box, which broke every row in two on a phone under 360px. It is
+// now a sentence under the product's name, and a warning in words once the
+// box asks for more.
+describe("OrderProductList order limit", () => {
+  const limited = (pallets: string, limit?: number): OrderVarietyRow => ({
+    ...variety("קווין", pallets),
+    packType: null,
+    ...(limit === undefined ? {} : { limit }),
+  });
+  const render = (row: OrderVarietyRow) =>
+    renderToStaticMarkup(
+      <OrderProductList families={[{ familyId: "f", familyName: "אננס", varieties: [row] }]} editable />,
+    );
+  const rowOf = (html: string) => {
+    const [, classes = "", inner = ""] = html.match(/<li class="(flex flex-wrap[^"]*)">([\s\S]*?)<\/li>/) ?? [];
+    return { classes: classes.split(/\s+/), text: inner.replace(/<[^>]+>/g, "") };
+  };
+
+  it("writes the limit as a sentence under the name, tied to the box for screen readers", () => {
+    const html = render(limited("1", 2));
+    expect(rowOf(html).text).toContain("אפשר להזמין עד 2");
+    expect(rowOf(html).text).not.toContain("מקסימום");
+    const describedBy = html.match(/aria-describedby="([^"]+)"/)?.[1];
+    expect(describedBy).toBeTruthy();
+    expect(html).toContain(`id="${describedBy}"`);
+    expect(rowOf(html).classes).toContain("bg-accent-soft");
+  });
+
+  it("turns the row red and the sentence into a warning when the box asks for more", () => {
+    const html = render(limited("3", 2));
+    const row = rowOf(html);
+    expect(row.text).toContain("אפשר להזמין רק עד 2");
+    expect(row.classes).toContain("bg-danger-soft");
+    expect(row.classes).not.toContain("bg-accent-soft");
+    expect(html).toContain('aria-invalid="true"');
+  });
+
+  it("shows no limit where none is given (staff ordering for a customer)", () => {
+    expect(rowOf(render(limited("3"))).text).not.toContain("אפשר להזמין");
+  });
+});
