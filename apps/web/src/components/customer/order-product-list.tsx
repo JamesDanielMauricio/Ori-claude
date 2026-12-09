@@ -1,7 +1,6 @@
 import { memo, useState } from "react";
 
 import { inputClassName } from "@/components/reference-data/form-field";
-import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { StatusPill } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
@@ -40,27 +39,6 @@ export interface OrderVarietyRow {
   // chooser never disagree about it.
   preferredGrower?: string | null;
 }
-
-// Where a variety row's price moves from under the name to the middle of
-// the row, by the row's own width threshold (see priceLayout in VarietyRow).
-// Whole class names, so Tailwind finds them in the source.
-const PRICE_LAYOUT = {
-  at2xl: {
-    underName: "@2xl:hidden",
-    centred: "@2xl:block",
-    controls: "@2xl:flex @2xl:flex-1 @2xl:items-center @2xl:justify-end @2xl:gap-3",
-  },
-  at3xl: {
-    underName: "@3xl:hidden",
-    centred: "@3xl:block",
-    controls: "@3xl:flex @3xl:flex-1 @3xl:items-center @3xl:justify-end @3xl:gap-3",
-  },
-  at4xl: {
-    underName: "@4xl:hidden",
-    centred: "@4xl:block",
-    controls: "@4xl:flex @4xl:flex-1 @4xl:items-center @4xl:justify-end @4xl:gap-3",
-  },
-} as const;
 
 const PACK_TYPE_LABEL: Record<"pallets" | "crates", string> = {
   pallets: "משטחים",
@@ -263,74 +241,36 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   // a highlighted row: the hover's lighter surface would wipe the green out
   // from under the pointer.
   const hasQuantity = Number(variety.pallets || 0) > 0;
-  // The price sits in the middle of the row (owner's request, 2026-12-09)
-  // once the row is wide enough for the name and the price to keep about
-  // 190px each beside the controls, worked out from the controls' widths
-  // in the name's note below: 214 → @2xl (672px), 294 with the limit and
-  // 322 with "מגדל מועדף" → @3xl (768px), 402 with both → @4xl (896px).
-  // There the controls are wrapped in a box as wide as the name's, so the
-  // price between the two is centred in the row. Below that width the
-  // wrapper is `contents`, the controls stay the row's own flex items and
-  // wrap as before, and the price stays under the name.
-  const priceLayout = showsGrowerButton
-    ? limit === undefined
-      ? PRICE_LAYOUT.at3xl
-      : PRICE_LAYOUT.at4xl
-    : limit === undefined
-      ? PRICE_LAYOUT.at2xl
-      : PRICE_LAYOUT.at3xl;
+  const noteText = variety.comment ? "עריכת הערה" : "הוספת הערה";
+  const growerText = preferredGrowerText ?? `בחירת ${PREFERRED_GROWER_LABEL}`;
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 ${
+      className={`flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 @2xl:gap-x-3 ${
         hasQuantity ? "bg-accent-soft" : "hover:bg-surface"
       }`}
     >
-      {/* `w-full` in the narrow layout takes a whole flex
-          line, so the quantity control and comment button
-          drop underneath the name instead of competing with
-          it for the row. Neither of those two can shrink —
-          the quantity pill is a fixed `w-32` and the button
-          is `shrink-0` — so in a narrow container the name
-          was the only flexible thing left and absorbed the
-          entire shortfall. Measured across the real 133-row
-          catalogue: this column came out 34px wide at 320px
-          (46 rows overflowing their own box, names breaking
-          into four and five lines) and 89px at 375px.
+      {/* One line from a 320px list, i.e. any phone from 360px
+          (owner's request, 2026-12-09): the name, the הערה and
+          מגדל מועדף buttons as icons (40px each), and the
+          quantity box, 96px wide below `@2xl` with the limit
+          under it rather than beside it. That is 144px of
+          controls and 8px gaps, 192 with the grower button, so
+          on a 375px phone (a 335px list) the name keeps 151px,
+          or 103 with the grower button; a longer name wraps
+          onto a second line of its own column. Below 320 the
+          name takes the whole line (`w-full`) and the controls
+          wrap under it, as every row did before.
 
-          `@md` (a 448px list) rather than the grower row's
-          `@2xl`, because this row's controls are smaller:
-          128 of quantity + 62 of button + 24 of gaps = 214,
-          against the pick row's 388. At 448 this name still
-          gets 202px, which is what it already had on a 768px
-          tablet and reads fine — so the threshold is each
-          row's own arithmetic, not a shared guess.
-
-          A row that shows its limit ("מקסימום 2.6", 72px
-          wide plus an 8px gap) waits for `@lg` (a 512px
-          list) instead: 294 of controls leaves this name
-          186px there, where `@md` would have left it 122.
-
-          A row with the "מגדל מועדף" button (workbook Task
-          36) has one more control: about 96px — "+ הערה"'s
-          62 plus the six more characters of its label, at
-          the same size (worked out, not measured) — and one
-          more 12px gap. That is 322 of controls, or 402
-          with the limit, so such a row waits for `@xl` (a
-          576px list, leaving the name 222px) or `@2xl`
-          (672px, 238px); one step sooner would leave it 158
-          or 142. Below that the button wraps, see its own
-          note. */}
-      <div
-        className={
-          showsGrowerButton
-            ? limit === undefined
-              ? "w-full min-w-0 @xl:w-auto @xl:flex-1"
-              : "w-full min-w-0 @2xl:w-auto @2xl:flex-1"
-            : limit === undefined
-              ? "w-full min-w-0 @md:w-auto @md:flex-1"
-              : "w-full min-w-0 @lg:w-auto @lg:flex-1"
-        }
-      >
+          From `@2xl` (a 672px list: desktop, and the בשם לקוח
+          popup) the controls are wrapped in a box as wide as
+          the name's, so the price between the two sits in the
+          middle of the row (owner's request, 2026-12-09); the
+          box is 128px with the limit beside it there, so the
+          controls are at most 312px and the name and the box
+          get about 278px each. Below `@2xl` the wrapper is
+          `contents`, the controls are the row's own flex
+          items, and the price stays under the name. */}
+      <div className="w-full min-w-0 @xs:w-auto @xs:flex-1">
         {/* A wrapping flex row, not an inline badge after the
             name. Inline, a narrow row broke the badge's two
             words across lines and turned the pill into a
@@ -342,9 +282,7 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
         </p>
         {/* In the name's font, as is the centred price below. */}
         {variety.priceLabel && (
-          <p className={`mt-0.5 text-sm font-medium ${priceLayout.underName}`}>
-            {variety.priceLabel}
-          </p>
+          <p className="mt-0.5 text-sm font-medium @2xl:hidden">{variety.priceLabel}</p>
         )}
         {/* Shown on read-only orders too: looking at a picture changes nothing. */}
         {variety.imageUrl && (
@@ -358,7 +296,7 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
         )}
       </div>
       {variety.priceLabel && (
-        <p className={`hidden shrink-0 text-center text-sm font-medium ${priceLayout.centred}`}>
+        <p className="hidden shrink-0 text-center text-sm font-medium @2xl:block">
           {variety.priceLabel}
         </p>
       )}
@@ -367,75 +305,50 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
           הערה: {variety.comment}
         </p>
       )}
-      <div className={`contents ${priceLayout.controls}`}>
+      <div className="contents @2xl:flex @2xl:flex-1 @2xl:items-center @2xl:justify-end @2xl:gap-3">
+        {/* Icons alone, to fit the row on a phone: their names
+            are on the buttons for screen readers and as tooltips.
+            40×40, not the 36px of `sm`, because they repeat once
+            per catalogue row, so they are what gets mis-tapped.
+            A dot marks a written comment, as "✎" did; the star
+            fills once a grower is chosen, as "✓" did. */}
         {editable && (
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
-            // `min-h-10` lifts this one button from `sm`'s 36px
-            // to 40px without touching the shared size scale.
-            // Every other `sm` button in the app is an
-            // occasional inline action; this one repeats once
-            // per catalogue row — nine or more on screen at a
-            // time on a phone — so it is the size that gets
-            // mis-tapped. Width is fine at 62px: the miss that
-            // matters here is vertical, between two stacked
-            // rows.
-            className="min-h-10"
+            aria-label={noteText}
+            title={noteText}
             onClick={() => onOpenComment?.(variety.varietyId)}
+            className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors duration-200 hover:bg-accent-soft hover:text-accent ${
+              variety.comment ? "text-accent" : "text-ink-subtle"
+            }`}
           >
-            {variety.comment ? "✎ הערה" : "+ הערה"}
-          </Button>
+            <Icon name="note" className="h-5 w-5" />
+            {variety.comment && (
+              <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
+            )}
+          </button>
         )}
         {showsGrowerButton && (
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
-            // `min-h-10` for the same reason as "+ הערה": it
-            // repeats down the catalogue.
-            //
-            // `order-last` until the row's own threshold (see
-            // the name's note): it goes after the quantity, onto
-            // a line of its own when there is no room for it, so
-            // the quantity box stays on the line it has on a
-            // stacked row without the button, instead of
-            // dropping one on just these rows. From the
-            // threshold on it sits beside "+ הערה".
-            //
-            // Not below `@xs` (a 320px list: a phone under
-            // 360px) on a row that shows its limit. At about
-            // that width "+ הערה" and the quantity (62 + 12 +
-            // 208 = 282, plus the row's 32 of padding) stop
-            // fitting on one line on every row, so the quantity
-            // drops under "+ הערה" everywhere, and the button can
-            // share "+ הערה"'s line instead — after the quantity
-            // it would only add a fourth line.
-            //
-            // Tab and screen readers keep the DOM order
-            // throughout: "+ הערה", this, then the quantity.
-            className={`min-h-10 ${limit === undefined ? "order-last @xl:order-none" : "@xs:order-last @2xl:order-none"}`}
-            // "✓" once a grower is chosen, as "✎ הערה" marks a
-            // comment. The name itself is in the comment, and in
-            // the button's name for screen readers and its
-            // tooltip, so the button keeps one width whatever
-            // the name's length.
-            aria-label={preferredGrowerText}
-            title={preferredGrowerText}
+            aria-label={growerText}
+            title={growerText}
             onClick={() => onChooseGrower?.(variety.varietyId)}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors duration-200 hover:bg-accent-soft hover:text-accent ${
+              preferredGrower ? "text-accent" : "text-ink-subtle"
+            }`}
           >
-            {preferredGrower ? `✓ ${PREFERRED_GROWER_LABEL}` : `+ ${PREFERRED_GROWER_LABEL}`}
-          </Button>
+            <Icon name="star" className={`h-5 w-5 ${preferredGrower ? "fill-current" : ""}`} />
+          </button>
         )}
         {/* Quantity + pack type together, matching the reference
           design's single pill-shaped control, and — on the
           customer's own screen — the most they can have on
-          the line beside it, tied to the box for screen
-          readers. The box itself takes one decimal place:
-          limitToOneDecimal cuts anything finer as it is
-          typed or pasted. */}
-        <div className="flex items-center gap-2">
+          the line, tied to the box for screen readers: under
+          the box below `@2xl`, beside it from there. The box
+          itself takes one decimal place: limitToOneDecimal cuts
+          anything finer as it is typed or pasted. */}
+        <div className="flex shrink-0 flex-col items-stretch gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-2">
           <div className="relative">
             <input
               type="number"
@@ -447,9 +360,9 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
               aria-label={`כמות ${variety.packType ? PACK_TYPE_LABEL[variety.packType] : "משטחים"} — ${variety.varietyName}`}
               aria-describedby={limit === undefined ? undefined : limitId}
               aria-invalid={overLimit || undefined}
-              className={`${inputClassName} w-32 ps-3 pe-14 font-semibold ${
-                overLimit ? "ring-danger focus:ring-danger" : ""
-              }`}
+              className={`${inputClassName} w-24 ps-3 font-semibold @2xl:w-32 ${
+                variety.packType ? "pe-12 @2xl:pe-14" : "pe-3"
+              } ${overLimit ? "ring-danger focus:ring-danger" : ""}`}
               value={variety.pallets}
               onWheel={blockWheel}
               onChange={(event) =>
@@ -465,9 +378,10 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
           {limit !== undefined && (
             <span
               id={limitId}
-              // A fixed width, so the box sits in the same place
-              // on every row whatever the number's length.
-              className={`min-w-[4.5rem] shrink-0 text-xs font-medium ${overLimit ? "text-danger" : "text-ink-muted"}`}
+              // Beside the box, a fixed width, so the box sits in
+              // the same place on every row whatever the number's
+              // length; under it, centred on it.
+              className={`shrink-0 text-center text-xs font-medium @2xl:min-w-[4.5rem] @2xl:text-start ${overLimit ? "text-danger" : "text-ink-muted"}`}
             >
               מקסימום {limit}
             </span>

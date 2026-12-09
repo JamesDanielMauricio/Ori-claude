@@ -198,8 +198,8 @@ test.describe("Customer — order + history", () => {
     await expect(familyItem.getByRole("spinbutton")).toHaveValue("2.5");
     // "הערה: <text>" is the READ-ONLY rendering. This view is the live
     // editable one (the comment two lines up says so — the day is still
-    // open), where a comment shows as the "✎ הערה" button that opens it, so
-    // the plain-text form is never in this DOM. Reading the value back out of
+    // open), where a comment shows as the note icon button ("עריכת הערה")
+    // that opens it, so the plain-text form is never in this DOM. Reading the value back out of
     // the popup checks the same thing the text did — that the comment
     // survived the round trip — without asserting the wrong view's markup.
     await familyItem.getByRole("button", { name: /הערה/ }).click();
