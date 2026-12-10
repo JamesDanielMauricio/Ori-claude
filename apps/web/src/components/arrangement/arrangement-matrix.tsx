@@ -1,4 +1,9 @@
-import { flattenMatrixRows, productColumnWidth, type Matrix } from "./matrix-data";
+import {
+  flattenMatrixRows,
+  productColumnWidth,
+  type AvailableSort,
+  type Matrix,
+} from "./matrix-data";
 import { NO_ROWS_LABEL } from "./matrix/cell-look";
 import {
   ROW_H,
@@ -62,6 +67,8 @@ export function ArrangementMatrix({
   onCommit,
   onEditStock,
   emptyLabel = NO_ROWS_LABEL,
+  availableSort = null,
+  onSortAvailable,
 }: {
   matrix: Matrix;
   expanded: ReadonlySet<string>;
@@ -79,6 +86,10 @@ export function ArrangementMatrix({
   onEditStock?: (pickLineId: string) => void;
   /** What to say when there are no rows — the caller knows why there are none. */
   emptyLabel?: string;
+  /** The זמין sort the rows are in, for the header's arrow. */
+  availableSort?: AvailableSort;
+  /** When given, the זמין header is a button that changes the sort. */
+  onSortAvailable?: () => void;
 }) {
   const { columns } = matrix;
   const rows = flattenMatrixRows(matrix.rows, expanded);
@@ -194,7 +205,12 @@ export function ArrangementMatrix({
             <col style={{ width: W_ALLOCATED }} />
           </colgroup>
 
-          <MatrixHeader columns={columns} productWidth={productWidth} />
+          <MatrixHeader
+            columns={columns}
+            productWidth={productWidth}
+            availableSort={availableSort}
+            {...(onSortAvailable ? { onSortAvailable } : {})}
+          />
 
           <tbody>
             {/* The two spacers hold the scrollbar at the height the full list
