@@ -7,6 +7,7 @@ import {
   cellTone,
   filterMatrixRows,
   flattenMatrixRows,
+  isFullyArranged,
   orderByRanks,
   orderedOnly,
   productColumnWidth,
@@ -870,5 +871,24 @@ describe("rankByAvailable / orderByRanks", () => {
       "x",
       "y",
     ]);
+  });
+});
+
+describe("isFullyArranged", () => {
+  it("is true when a line with stock has nothing left", () => {
+    expect(isFullyArranged({ inStock: 20, leftover: 0, available: 0 })).toBe(true);
+    expect(isFullyArranged({ inStock: 0, leftover: 3, available: 0 })).toBe(true);
+  });
+
+  it("is false while pallets are still free", () => {
+    expect(isFullyArranged({ inStock: 20, leftover: 0, available: 4 })).toBe(false);
+  });
+
+  it("is false for a line that never had stock", () => {
+    expect(isFullyArranged({ inStock: 0, leftover: 0, available: 0 })).toBe(false);
+  });
+
+  it("is false when over-committed (shown as an error instead)", () => {
+    expect(isFullyArranged({ inStock: 5, leftover: 0, available: -2 })).toBe(false);
   });
 });
