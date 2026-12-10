@@ -677,17 +677,24 @@ export default function NewArrangementPage() {
           {onlyOrdered ? "הצג הכול" : "הצג רק מוזמנים"}
         </Button>
 
-        <Select<"none" | "asc" | "desc">
-          aria-label="מיון מוצרים"
-          className="w-48"
-          value={availableSort ?? "none"}
-          onChange={(next) => setAvailableSort(next === "none" ? null : next)}
-          options={[
-            { value: "none", label: "מיון: לפי מוצר" },
-            { value: "asc", label: "מיון: זמין — מהנמוך לגבוה" },
-            { value: "desc", label: "מיון: זמין — מהגבוה לנמוך" },
-          ]}
-        />
+        {/* A visible label, so the options can stay short enough to show
+            whole in the trigger. */}
+        <div className="flex items-center gap-2">
+          <label htmlFor="matrix-sort" className="text-xs font-semibold text-ink-muted">
+            מיון
+          </label>
+          <Select<"none" | "asc" | "desc">
+            id="matrix-sort"
+            className="w-52"
+            value={availableSort ?? "none"}
+            onChange={(next) => setAvailableSort(next === "none" ? null : next)}
+            options={[
+              { value: "none", label: "לפי מוצר" },
+              { value: "asc", label: "זמין, מהנמוך לגבוה" },
+              { value: "desc", label: "זמין, מהגבוה לנמוך" },
+            ]}
+          />
+        </div>
 
         <p className="text-xs text-ink-muted">
           {visible.rows.length} מוצרים · {visible.columns.length} לקוחות

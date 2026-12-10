@@ -81,17 +81,24 @@ export function MatrixHeader({
               type="button"
               onClick={onSortAvailable}
               title="מיון לפי זמין"
-              className={`inline-flex items-center gap-0.5 rounded-sm transition-colors hover:text-accent ${
+              className={`group inline-flex items-center gap-0.5 rounded-sm transition-colors hover:text-accent ${
                 availableSort ? "text-accent" : ""
               }`}
             >
               זמין
-              {availableSort && (
-                <Icon
-                  name="chevronDown"
-                  className={`h-3 w-3 ${availableSort === "asc" ? "rotate-180" : ""}`}
-                />
-              )}
+              {/* Always laid out, so the label never shifts: shown when
+                  sorted, and faintly on hover or focus as the hint that the
+                  header sorts. */}
+              <Icon
+                name="chevronDown"
+                className={`h-3 w-3 transition-[opacity,transform] duration-150 ${
+                  availableSort === "asc" ? "rotate-180" : ""
+                } ${
+                  availableSort
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50"
+                }`}
+              />
             </button>
           ) : (
             "זמין"
