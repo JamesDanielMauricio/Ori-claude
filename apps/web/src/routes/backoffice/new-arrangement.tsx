@@ -756,6 +756,9 @@ export default function NewArrangementPage() {
           }
           editable={gridEditable}
           onCommit={commitCell}
+          // `editable`, not gridEditable: a save in flight must not blink the
+          // marks off and on.
+          markClosed={editable}
           availableSort={availableSort}
           // The header cycles none → ascending → descending → none.
           onSortAvailable={() =>
@@ -779,6 +782,7 @@ export default function NewArrangementPage() {
           }
           editable={gridEditable}
           onCommit={commitCell}
+          markClosed={editable}
           {...(gridEditable ? { onEditStock: setStockLineId } : {})}
           {...(emptyLabel ? { emptyLabel } : {})}
         />
