@@ -6,6 +6,7 @@ import {
   MAX_PICKED_PALLETS,
   PICKED_PALLETS_MESSAGE,
 } from "@ori/shared/limits";
+import { isPalletQuantity, PALLET_QUANTITY_MESSAGE } from "@ori/shared/pallets";
 import { z } from "zod";
 
 // One schema + `toRpcArgs` mapper per grower-picking Postgres function
@@ -62,12 +63,12 @@ export function toUpdatePickProductDetailsRpcArgs(input: UpdatePickProductDetail
 // Hebrew what is wrong instead of sending what the database will refuse.
 export const pickLineInputSchema = z.object({
   dailyPickProductId: z.string().uuid(),
-  // Whole pallets, 0 to 9,999 (decision D18).
+  // 0 to 9,999, in tenths of a pallet since migration 0117 (decision D18).
   palletsPicked: z
     .number()
-    .int(PICKED_PALLETS_MESSAGE)
     .min(0, PICKED_PALLETS_MESSAGE)
-    .max(MAX_PICKED_PALLETS, PICKED_PALLETS_MESSAGE),
+    .max(MAX_PICKED_PALLETS, PICKED_PALLETS_MESSAGE)
+    .refine(isPalletQuantity, PALLET_QUANTITY_MESSAGE),
   // Carried forward from the grower's most recent prior line for this
   // variety by bootstrap_grower_pick/sync_grower_picks (migration 0050),
   // then independently editable here — the arrangement floor below applies

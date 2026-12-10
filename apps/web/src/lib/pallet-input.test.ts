@@ -8,6 +8,9 @@ describe("limitToOneDecimal", () => {
     ["4", "4"],
     ["12", "12"],
     ["0.4", "0.4"],
+    // Half a pallet, in a grower's pick box too since migration 0117: that box
+    // used to turn it into 2 (and before that, 25).
+    ["2.5", "2.5"],
     ["2.", "2."],
     [".5", ".5"],
   ])("keeps %j as %j", (typed, kept) => {

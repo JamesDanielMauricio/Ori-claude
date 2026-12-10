@@ -1,18 +1,20 @@
 // Pallet quantities on orders and arrangements (workbook Task 35, the
-// client's request of 4 November): a number of pallets with at most one
-// decimal place. 0.4 and 2.5 are quantities; 0.14 is not. Picks and
-// leftovers are not covered — they stay whole pallets until the client says
-// otherwise (decision D18).
+// client's request of 4 November), and on picks since migration 0117 (decision
+// D18, James on 2026-12-10: "growers should be able to pick half pallets"): a
+// number of pallets with at most one decimal place. 0.4 and 2.5 are
+// quantities; 0.14 is not. A leftover may be a tenth too when someone changes
+// it (migration 0109).
 //
 // The rule exists twice, because two runtimes need it:
-//   - here, for the order screen, the arrangement board, auto-arrange
-//     ("הצע סידור") and the zod schemas every save goes through
-//     (packages/domain);
-//   - SQL public.refuse_pallets_finer_than_tenths (migration 0085), which
-//     refuses the same values when an order line or an arrangement is saved,
-//     so a request sent straight to the database cannot store 0.14 either.
+//   - here, for the order screen, the arrangement board, the grower's pick
+//     editor, the pick upload, auto-arrange ("הצע סידור") and the zod schemas
+//     every save goes through (packages/domain);
+//   - in SQL: public.refuse_pallets_finer_than_tenths (migration 0085) when an
+//     order line or an arrangement is saved, and the CHECK
+//     daily_pick_products_pallets_picked_tenths (migration 0117) on a pick, so
+//     a request sent straight to the database cannot store 0.14 either.
 
-/** The smallest step an order or arrangement quantity can take: a tenth of a pallet. */
+/** The smallest step a pick, order or arrangement quantity can take: a tenth of a pallet. */
 export const PALLET_STEP = 0.1;
 
 /** What a person is told when a quantity has more than one decimal place. */
@@ -20,7 +22,7 @@ export const PALLET_QUANTITY_MESSAGE =
   "כמות משטחים יכולה לכלול ספרה אחת לכל היותר אחרי הנקודה (למשל 0.4).";
 
 /**
- * Whether `value` is a quantity an order line or an arrangement may hold:
+ * Whether `value` is a quantity a pick line, an order line or an arrangement may hold:
  * finite, not negative, and at most one decimal place.
  *
  * Decided on tenths with a tolerance rather than on the number's text,

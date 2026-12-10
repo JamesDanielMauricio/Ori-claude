@@ -27,12 +27,13 @@ interface ValidationIssue {
 }
 
 function validationMessage(issue: ValidationIssue | undefined): string {
-  // A pick or order past the database's limits (migration 0109) — a half
-  // pallet, 10,000 pallets, a 501-character comment: the schemas' own Hebrew
-  // message, which names the limit.
+  // A pick or order past the database's limits (migration 0109) — 10,000
+  // pallets, a 501-character comment: the schemas' own Hebrew message, which
+  // names the limit.
   if (typeof issue?.message === "string" && LIMIT_MESSAGES.includes(issue.message)) return issue.message;
-  // A quantity with a second decimal place (workbook Task 35) — the order and
-  // arrangement schemas' own Hebrew message.
+  // A quantity with a second decimal place (workbook Task 35; picks since
+  // migration 0117) — the pick, order and arrangement schemas' own Hebrew
+  // message.
   if (issue?.code === "custom" && issue.message === PALLET_QUANTITY_MESSAGE) return PALLET_QUANTITY_MESSAGE;
   // A product's price that its price type needs (migration 0100) — the
   // product schema's own Hebrew messages.
@@ -53,7 +54,8 @@ function validationMessage(issue: ValidationIssue | undefined): string {
 // same limits first, so this is only reached by a value the schema let through;
 // it reads the same as the schema's message either way.
 const LIMIT_BY_CONSTRAINT: Record<string, string> = {
-  daily_pick_products_pallets_picked_whole: PICKED_PALLETS_MESSAGE,
+  // A pick finer than a tenth (0117, which replaced 0109's whole-pallet rule).
+  daily_pick_products_pallets_picked_tenths: PALLET_QUANTITY_MESSAGE,
   daily_pick_products_pallets_picked_range: PICKED_PALLETS_MESSAGE,
   // A trigger, not a CHECK, that words its refusal the same way (0109).
   daily_pick_products_leftover_range: LEFTOVER_PALLETS_MESSAGE,
