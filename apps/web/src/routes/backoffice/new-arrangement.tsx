@@ -97,10 +97,11 @@ export default function NewArrangementPage() {
 
   const [search, setSearch] = useState("");
   // "הצג רק מוזמנים": the grid cut down to the products someone ordered and
-  // the customers who ordered — see orderedOnly. Off on arrival: the whole
-  // day is what this screen opens on, and stock nobody has asked for is
-  // where a push comes from.
-  const [onlyOrdered, setOnlyOrdered] = useState(false);
+  // the customers who ordered — see orderedOnly. On by default (client
+  // feedback, 10 December 2026): the ordered part of the day is where the
+  // decisions are. "הצג הכול" brings back every product, which is where a
+  // push of stock nobody asked for starts.
+  const [onlyOrdered, setOnlyOrdered] = useState(true);
   // Optional sort by זמין (client feedback, 10 December 2026). Off by
   // default: the catalog order stays the usual one.
   const [availableSort, setAvailableSort] = useState<AvailableSort>(null);
@@ -755,6 +756,9 @@ export default function NewArrangementPage() {
           }
           editable={gridEditable}
           onCommit={commitCell}
+          // `editable`, not gridEditable: a save in flight must not blink the
+          // marks off and on.
+          markClosed={editable}
           availableSort={availableSort}
           // The header cycles none → ascending → descending → none.
           onSortAvailable={() =>
@@ -778,6 +782,7 @@ export default function NewArrangementPage() {
           }
           editable={gridEditable}
           onCommit={commitCell}
+          markClosed={editable}
           {...(gridEditable ? { onEditStock: setStockLineId } : {})}
           {...(emptyLabel ? { emptyLabel } : {})}
         />

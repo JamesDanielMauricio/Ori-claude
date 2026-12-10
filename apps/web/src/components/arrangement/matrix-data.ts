@@ -525,6 +525,38 @@ export function buildMatrix({
   return { columns, rows };
 }
 
+/**
+ * Every pallet of the line is arranged: it had supply and זמין is down to 0
+ * (client feedback, 10 December 2026: shown green). A line that never had
+ * stock is not "done" — it had nothing to give — and a negative זמין is an
+ * over-commitment, shown as an error instead. `available` is already rounded
+ * (roundPallets), so the comparison is exact.
+ */
+export function isFullyArranged(
+  row: Pick<MatrixProductRow | MatrixGrowerRow, "inStock" | "leftover" | "available">,
+): boolean {
+  return row.inStock + row.leftover > 0 && row.available === 0;
+}
+
+/**
+ * The row stands for a closed pick (the truck on סידור לפי מגדל), so nothing
+ * on it can be arranged until that pick is reopened. A grower row is its own
+ * line; a product row counts only when every grower under it is closed — the
+ * whole row is read-only then. One with only some growers closed does not:
+ * those growers carry the mark on their own rows once it is opened, and the
+ * row itself can still be filled from the others.
+ */
+export function isPickClosed(row: MatrixRow): boolean {
+  if (row.kind === "grower") return row.closed;
+  return row.growers.length > 0 && row.growers.every((grower) => grower.closed);
+}
+
+/** The grower a row's pick belongs to, or null when the row spans several. */
+export function soleGrowerName(row: MatrixRow): string | null {
+  if (row.kind === "grower") return row.growerName;
+  return row.growers.length === 1 ? (row.growers[0]?.growerName ?? null) : null;
+}
+
 /** The optional זמין sort: ascending, descending, or none (catalog order). */
 export type AvailableSort = "asc" | "desc" | null;
 

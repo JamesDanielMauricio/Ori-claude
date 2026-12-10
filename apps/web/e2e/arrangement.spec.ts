@@ -179,6 +179,9 @@ test.describe("Backoffice — arrangement workspace", () => {
     // carries a cell per product row, so anchoring on the customer alone
     // matches every seeded product's cell in that column too.
     await page.goto("/backoffice/new-arrangement");
+    // The grid opens on the ordered products only; this walk types into
+    // cells regardless of orders, so it starts from the whole day.
+    await page.getByRole("button", { name: "הצג הכול" }).click();
 
     // Filter down to this fixture's product first. The grid is virtualised —
     // only the rows in the scroll window exist in the DOM (see
@@ -677,6 +680,9 @@ test.describe("Backoffice — arrangement workspace", () => {
     await page.getByRole("button", { name: "התחברות" }).click();
     await expect(page).toHaveURL(/\/backoffice\/shop$/);
     await page.goto("/backoffice/new-arrangement");
+    // The grid opens on the ordered products only; these tests type into
+    // products nobody ordered, so they start from the whole day.
+    await page.getByRole("button", { name: "הצג הכול" }).click();
 
     return { adminClient, grower, other, otherLine, customerCompany, pickLine };
   }

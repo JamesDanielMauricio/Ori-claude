@@ -125,8 +125,21 @@ describe("live updates", () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(invalidate).toHaveBeenCalledTimes(1);
-    // No query filter: every query on screen, not a hand-picked list.
-    expect(invalidate).toHaveBeenCalledWith({ refetchType: "active" });
+    // Every query on screen, not a hand-picked list — bar the ones that opt
+    // out (see the next test).
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ refetchType: "active" }));
+  });
+
+  it("skips only the queries that opt out with meta.liveRefresh = false", async () => {
+    startLiveUpdates(queryClient);
+    broadcast(onlyChannel());
+    await vi.advanceTimersByTimeAsync(300);
+    const { predicate } = invalidate.mock.calls[0]![0] as {
+      predicate: (query: { meta?: Record<string, unknown> }) => boolean;
+    };
+    expect(predicate({ meta: { liveRefresh: false } })).toBe(false);
+    expect(predicate({ meta: {} })).toBe(true);
+    expect(predicate({})).toBe(true);
   });
 
   it("is not pushed back by a steady stream of messages", async () => {
@@ -329,7 +342,7 @@ describe("live updates", () => {
     broadcast(channel);
     await vi.advanceTimersByTimeAsync(300);
     // Nobody is looking: nothing downloaded, re-read when shown again.
-    expect(invalidate).toHaveBeenCalledWith({ refetchType: "none" });
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ refetchType: "none" }));
   });
 });
 

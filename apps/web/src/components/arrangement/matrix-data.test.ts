@@ -7,10 +7,13 @@ import {
   cellTone,
   filterMatrixRows,
   flattenMatrixRows,
+  isFullyArranged,
+  isPickClosed,
   orderByRanks,
   orderedOnly,
   productColumnWidth,
   rankByAvailable,
+  soleGrowerName,
   type MatrixProductRow,
   type ProposedAllocation,
 } from "./matrix-data";
@@ -870,5 +873,63 @@ describe("rankByAvailable / orderByRanks", () => {
       "x",
       "y",
     ]);
+  });
+});
+
+describe("isFullyArranged", () => {
+  it("is true when a line with stock has nothing left", () => {
+    expect(isFullyArranged({ inStock: 20, leftover: 0, available: 0 })).toBe(true);
+    expect(isFullyArranged({ inStock: 0, leftover: 3, available: 0 })).toBe(true);
+  });
+
+  it("is false while pallets are still free", () => {
+    expect(isFullyArranged({ inStock: 20, leftover: 0, available: 4 })).toBe(false);
+  });
+
+  it("is false for a line that never had stock", () => {
+    expect(isFullyArranged({ inStock: 0, leftover: 0, available: 0 })).toBe(false);
+  });
+
+  it("is false when over-committed (shown as an error instead)", () => {
+    expect(isFullyArranged({ inStock: 5, leftover: 0, available: -2 })).toBe(false);
+  });
+});
+
+describe("isPickClosed", () => {
+  const closeAll = (row: MatrixProductRow): MatrixProductRow => ({
+    ...row,
+    growers: row.growers.map((grower) => ({ ...grower, closed: true })),
+  });
+
+  it("follows a grower row's own pick", () => {
+    const [growerA, growerB] = rowFor(lemon.id).growers;
+    expect(isPickClosed(growerA!)).toBe(false);
+    expect(isPickClosed({ ...growerB!, closed: true })).toBe(true);
+  });
+
+  it("marks a single-grower product row when its grower's pick is closed", () => {
+    expect(isPickClosed(rowFor(lychee.id))).toBe(false);
+    expect(isPickClosed(closeAll(rowFor(lychee.id)))).toBe(true);
+  });
+
+  it("marks a multi-grower product row only when every grower is closed", () => {
+    const lemonRow = rowFor(lemon.id);
+    const oneClosed = {
+      ...lemonRow,
+      growers: lemonRow.growers.map((grower, index) => ({ ...grower, closed: index === 0 })),
+    };
+    expect(isPickClosed(oneClosed)).toBe(false);
+    expect(isPickClosed(closeAll(lemonRow))).toBe(true);
+  });
+});
+
+describe("soleGrowerName", () => {
+  it("names the grower of a grower row and of a single-grower product row", () => {
+    expect(soleGrowerName(rowFor(lemon.id).growers[0]!)).toBe("אברהמי אהוד");
+    expect(soleGrowerName(rowFor(lychee.id))).toBe(rowFor(lychee.id).growers[0]!.growerName);
+  });
+
+  it("is null for a row that spans several growers", () => {
+    expect(soleGrowerName(rowFor(lemon.id))).toBeNull();
   });
 });
