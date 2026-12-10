@@ -525,6 +525,43 @@ export function buildMatrix({
   return { columns, rows };
 }
 
+/** The optional זמין sort: ascending, descending, or none (catalog order). */
+export type AvailableSort = "asc" | "desc" | null;
+
+/**
+ * Each product row's place when sorted by זמין, keyed by varietyId. Stable:
+ * rows with the same זמין keep their catalog order (family, then variety).
+ *
+ * A rank map rather than a sorted list so the caller can take it once — when
+ * the sort is chosen, or when the saved day changes — and keep the order
+ * still while numbers are typed. Re-sorting on every keystroke would move the
+ * row being edited out from under the cursor.
+ */
+export function rankByAvailable(
+  rows: readonly MatrixProductRow[],
+  direction: "asc" | "desc",
+): Map<string, number> {
+  const sign = direction === "asc" ? 1 : -1;
+  const sorted = [...rows].sort((a, b) => sign * (a.available - b.available));
+  return new Map(sorted.map((row, index) => [row.varietyId, index]));
+}
+
+/**
+ * The rows in the order a rank map gives (see rankByAvailable). A row the
+ * map does not know — one that appeared after the ranks were taken — goes
+ * last, in the order it came. No map is the order as given.
+ */
+export function orderByRanks(
+  rows: MatrixProductRow[],
+  ranks: ReadonlyMap<string, number> | null,
+): MatrixProductRow[] {
+  if (!ranks) return rows;
+  const unranked = Number.MAX_SAFE_INTEGER;
+  return [...rows].sort(
+    (a, b) => (ranks.get(a.varietyId) ?? unranked) - (ranks.get(b.varietyId) ?? unranked),
+  );
+}
+
 /**
  * The header's product search.
  *

@@ -24,7 +24,10 @@ import { formatPallets } from "@/components/arrangement/board-data";
 import {
   buildMatrix,
   filterMatrixRows,
+  orderByRanks,
   orderedOnly,
+  rankByAvailable,
+  type AvailableSort,
   type ProposedAllocation,
 } from "@/components/arrangement/matrix-data";
 import { StockEditDialog } from "@/components/arrangement/stock-edit-dialog";
@@ -36,6 +39,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import { QueryError } from "@/components/ui/query-error";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/error-message";
@@ -97,6 +101,9 @@ export default function NewArrangementPage() {
   // day is what this screen opens on, and stock nobody has asked for is
   // where a push comes from.
   const [onlyOrdered, setOnlyOrdered] = useState(false);
+  // Optional sort by זמין (client feedback, 10 December 2026). Off by
+  // default: the catalog order stays the usual one.
+  const [availableSort, setAvailableSort] = useState<AvailableSort>(null);
   // Which multi-grower products are open. Product ids, not row indices, so
   // the set survives a refetch reordering or a search narrowing the list.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -217,9 +224,22 @@ export default function NewArrangementPage() {
   // day, so the columns stay put while a product name is typed — and the cut
   // is not redone for every keystroke either.
   const shown = useMemo(() => (onlyOrdered ? orderedOnly(matrix) : matrix), [matrix, onlyOrdered]);
+  // The זמין order is taken when the sort is chosen and again whenever the
+  // saved day changes (a save, a stock edit, another device), but NOT on an
+  // unsaved change: typing a number moves זמין, and re-sorting then would
+  // pull the row being edited out from under the cursor. So `matrix` is
+  // read here without being a dependency.
+  const sortRanks = useMemo(
+    () => (availableSort ? rankByAvailable(matrix.rows, availableSort) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+    [availableSort, boardDay, arrangement, companiesQuery.data],
+  );
   const visible = useMemo(
-    () => ({ columns: shown.columns, rows: filterMatrixRows(shown.rows, search) }),
-    [shown, search],
+    () => ({
+      columns: shown.columns,
+      rows: orderByRanks(filterMatrixRows(shown.rows, search), sortRanks),
+    }),
+    [shown, search, sortRanks],
   );
 
   /**
@@ -657,6 +677,25 @@ export default function NewArrangementPage() {
           {onlyOrdered ? "הצג הכול" : "הצג רק מוזמנים"}
         </Button>
 
+        {/* A visible label, so the options can stay short enough to show
+            whole in the trigger. */}
+        <div className="flex items-center gap-2">
+          <label htmlFor="matrix-sort" className="text-xs font-semibold text-ink-muted">
+            מיון
+          </label>
+          <Select<"none" | "asc" | "desc">
+            id="matrix-sort"
+            className="w-52"
+            value={availableSort ?? "none"}
+            onChange={(next) => setAvailableSort(next === "none" ? null : next)}
+            options={[
+              { value: "none", label: "לפי מוצר" },
+              { value: "asc", label: "זמין, מהנמוך לגבוה" },
+              { value: "desc", label: "זמין, מהגבוה לנמוך" },
+            ]}
+          />
+        </div>
+
         <p className="text-xs text-ink-muted">
           {visible.rows.length} מוצרים · {visible.columns.length} לקוחות
         </p>
@@ -716,6 +755,13 @@ export default function NewArrangementPage() {
           }
           editable={gridEditable}
           onCommit={commitCell}
+          availableSort={availableSort}
+          // The header cycles none → ascending → descending → none.
+          onSortAvailable={() =>
+            setAvailableSort((current) =>
+              current === null ? "asc" : current === "asc" ? "desc" : null,
+            )
+          }
           {...(gridEditable ? { onEditStock: setStockLineId } : {})}
           {...(emptyLabel ? { emptyLabel } : {})}
         />
