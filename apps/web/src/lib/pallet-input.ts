@@ -1,14 +1,15 @@
-// The boxes an order or an arrangement quantity is typed into take one
-// decimal place (workbook Task 35): a customer's order screen, the
-// distributor's on-behalf-of order editor, and every arranging box on the
-// arrangement screens. Grower picks still take whole pallets only
-// (integer-input.ts) until the client says otherwise (decision D18).
+// The boxes a pallet quantity is typed into take one decimal place: a
+// customer's order screen, the distributor's on-behalf-of order editor, and
+// every arranging box on the arrangement screens (workbook Task 35); and,
+// since migration 0117 (decision D18), the grower's pick boxes and the
+// office's stock dialog on the arrangement board, so half a pallet can be
+// picked.
 //
 // The rule itself — at most one decimal place — is @ori/shared/pallets,
-// which the save schemas and the database (migration 0085) also apply. This
-// is only what keeps a box from ever holding more than that: what a
-// keystroke, a paste or autofill puts in it is cut back to one decimal place,
-// so typing 0.45 leaves 0.4 and a pasted 2.55 becomes 2.5.
+// which the save schemas and the database (migrations 0085 and 0117) also
+// apply. This is only what keeps a box from ever holding more than that: what
+// a keystroke, a paste or autofill puts in it is cut back to one decimal
+// place, so typing 0.45 leaves 0.4 and a pasted 2.55 becomes 2.5.
 
 /**
  * `value` cut back to a pallet quantity as it is being typed: digits, then at

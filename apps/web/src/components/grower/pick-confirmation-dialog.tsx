@@ -155,8 +155,8 @@ export function PickConfirmationDialog({
 
 // Rounded to two decimals because the columns are numeric(10,2) and a sum of
 // two such values in floating point can come out as e.g. 0.30000000000000004.
-// The editor only accepts whole numbers today, so this is a guard for older
-// rows rather than something a new pick can trigger.
+// Picks and leftovers take tenths (migration 0117), so 0.7 + 0.2 must read as
+// 0.9, not 0.8999999999999999.
 function lineTotal(pallets: number, leftover: number): number {
   return Math.round((pallets + leftover) * 100) / 100;
 }

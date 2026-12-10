@@ -1,4 +1,5 @@
 import { MAX_PICKED_PALLETS, PICKED_PALLETS_MESSAGE } from "@ori/shared/limits";
+import { isPalletQuantity, PALLET_QUANTITY_MESSAGE } from "@ori/shared/pallets";
 import { z } from "zod";
 
 // One schema + `toRpcArgs` mapper per lifecycle Postgres function
@@ -84,13 +85,13 @@ export function toSetPickClosedRpcArgs(input: SetPickClosedInput) {
 
 export const updatePickProductPalletsInputSchema = z.object({
   dailyPickProductId: z.string().uuid(),
-  // The same rule as save_pick_lines' lines (grower/schemas.ts): whole
-  // pallets, 0 to 9,999 — the database's own limit (migration 0109).
+  // The same rule as save_pick_lines' lines (grower/schemas.ts): 0 to
+  // 9,999 (migration 0109), in tenths of a pallet (migration 0117).
   palletsPicked: z
     .number()
-    .int(PICKED_PALLETS_MESSAGE)
     .min(0, PICKED_PALLETS_MESSAGE)
-    .max(MAX_PICKED_PALLETS, PICKED_PALLETS_MESSAGE),
+    .max(MAX_PICKED_PALLETS, PICKED_PALLETS_MESSAGE)
+    .refine(isPalletQuantity, PALLET_QUANTITY_MESSAGE),
 });
 export type UpdatePickProductPalletsInput = z.infer<typeof updatePickProductPalletsInputSchema>;
 

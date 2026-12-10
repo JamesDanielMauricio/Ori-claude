@@ -1,6 +1,6 @@
 import type { PickLineInput } from "@ori/domain/grower";
 import { MAX_PICKED_PALLETS } from "@ori/shared/limits";
-import { roundPallets } from "@ori/shared/pallets";
+import { isPalletQuantity, roundPallets } from "@ori/shared/pallets";
 
 import type { PickProductLineRow } from "@/lib/queries/grower";
 import { formatVarietyName } from "@/lib/variety-label";
@@ -33,10 +33,10 @@ import { XlsxError, type XlsxCellValue, type XlsxSheet } from "@/lib/xlsx-reader
 //     would be the upload choosing between two things the row says.
 //   - "מוצר" names a product the way Ori shows it: formatVarietyName(name,
 //     sizes), e.g. "רד-דיימונד גדול". It decides only in a row without a code.
-//   - "משטחים שנקטפו" is whole pallets, 0 or more — picks stay whole until the
-//     client decides otherwise (decision D18), as the pick editor's own box
-//     does (lib/integer-input.ts). A blank cell leaves the line as it is; 0
-//     sets it to zero.
+//   - "משטחים שנקטפו" is pallets, 0 or more, with at most one decimal place —
+//     half a pallet is a pick since migration 0117 (decision D18), as in the
+//     pick editor's own box (lib/pallet-input.ts). A blank cell leaves the
+//     line as it is; 0 sets it to zero.
 //   - A product the file leaves out is left as it is: it is not sent at all.
 //   - A product that is not one of this grower's pick lines for the day, by
 //     its code or by its name, is listed in the preview and skipped. It does
@@ -332,7 +332,8 @@ type Quantity =
   | { kind: "invalid"; message: string };
 
 // The same sentence the template's own cell validation shows.
-const QUANTITY_RULE = "יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.";
+const QUANTITY_RULE =
+  "יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.";
 
 // Digits, with an optional minus (so a negative gets its own message rather
 // than "not a number") and an optional decimal part: after a point, or after
@@ -360,16 +361,17 @@ function skippedQuantity(row: PickFileRow): string {
 
 // A date or a time where the count should be. Excel turns "1/2" or "5-6"
 // typed into a cell into a date, kept under a date format as a day count
-// (46054 is 1 February 2026) — which the template's whole-number check lets
-// through, a day count being a whole number. Typing the count again does not
-// undo it, as the cell keeps its date format; hence the advice.
+// (46054 is 1 February 2026) — which the template's number check lets
+// through, a day count being a number. Typing the count again does not undo
+// it, as the cell keeps its date format; hence the advice.
 const DATE_QUANTITY =
-  "בעמודת המשטחים יש תאריך או שעה, לא מספר — כנראה Excel הפך את מה שהוקלד לתאריך. החזירו את התא לעיצוב מספר רגיל והזינו בו מספר שלם של משטחים.";
+  "בעמודת המשטחים יש תאריך או שעה, לא מספר — כנראה Excel הפך את מה שהוקלד לתאריך. החזירו את התא לעיצוב מספר רגיל והזינו בו את מספר המשטחים.";
 
 // A number cell, or text that is a number ("7" typed into a cell formatted as
-// text). Decimals are refused, never rounded: 2.5 pallets is a mistake to fix
-// in the file, and rounding it either way would be the upload guessing. So is
-// a number shown as a date or a time, whatever it is.
+// text). Tenths are pallets (2.5); a second decimal place is refused, never
+// rounded: 2.25 pallets is a mistake to fix in the file, and rounding it
+// either way would be the upload guessing. So is a number shown as a date or
+// a time, whatever it is.
 function parseQuantity(cell: XlsxCellValue, shownAsDate: boolean): Quantity {
   if (isBlank(cell)) return { kind: "blank" };
   if (shownAsDate) return { kind: "invalid", message: DATE_QUANTITY };
@@ -384,7 +386,7 @@ function parseQuantity(cell: XlsxCellValue, shownAsDate: boolean): Quantity {
   }
   if (!Number.isFinite(value)) return invalid(`"${isolate(written)}" אינו מספר.`);
   if (value < 0) return invalid(`${isolate(written)} הוא מספר שלילי.`);
-  if (!Number.isInteger(value)) return invalid(`${isolate(written)} אינו מספר שלם — הליקוט נקלט במשטחים שלמים.`);
+  if (!isPalletQuantity(value)) return invalid(`${isolate(written)} — יותר מספרה אחת אחרי הנקודה.`);
   // Its own sentence, not QUANTITY_RULE: the template's "0 ומעלה" would not
   // say what is wrong with a number that big.
   if (value > MAX_PICKED_PALLETS) {
@@ -393,8 +395,9 @@ function parseQuantity(cell: XlsxCellValue, shownAsDate: boolean): Quantity {
       message: `${isolate(written)} גדול מדי — אפשר לכל היותר ${MAX_PICKED_PALLETS.toLocaleString("en-US")} משטחים בשורה.`,
     };
   }
-  // -0 (typed as "-0") is just 0.
-  return { kind: "value", value: value === 0 ? 0 : value };
+  // Without JavaScript's rounding noise: a cell holding a formula such as
+  // =0.1+0.2 is 0.30000000000000004, which is 0.3. -0 (typed as "-0") is 0.
+  return { kind: "value", value: roundPallets(value) };
 }
 
 // ------------------------------------------------------------- the plan
@@ -567,10 +570,11 @@ function rowProduct(row: PickFileRow, line?: PickLineForImport): string {
 
 // save_pick_lines' own floor (P0006, migration 0076), checked here first so
 // the preview can name the row: picked + leftover may not drop below what is
-// already arranged to customers from the line. Picks are whole, so the
-// smallest number the file could hold instead is rounded up.
+// already arranged to customers from the line. Picks are in tenths of a
+// pallet (migration 0117), so the smallest number the file could hold instead
+// is rounded up to a tenth: older data can hold 2.65.
 function belowArrangedMessage(arranged: number, leftover: number, picked: number): string {
-  const minimum = Math.max(0, Math.ceil(roundPallets(arranged - leftover)));
+  const minimum = Math.max(0, Math.ceil(roundPallets(arranged - leftover) * 10 - 1e-6) / 10);
   const withLeftover = leftover > 0 ? ` (ועם העודף ${roundPallets(picked + leftover)})` : "";
   return `כבר סודרו ${arranged} משטחים מהמוצר הזה ללקוחות, אבל בקובץ נקטפו ${picked}${withLeftover}. יש להזין לפחות ${minimum}, או לשנות קודם את הסידור.`;
 }

@@ -3,8 +3,8 @@
 // a person is told in Hebrew, by the screen, before anything is sent.
 //
 // Why both: found in testing (2026-11-20/21), a grower calling the database
-// directly — not through any screen — could save a pick of 4.5 pallets, of
-// 99,999,999 pallets, or with a 10,000-character comment. The database now
+// directly — not through any screen — could save a pick of 99,999,999
+// pallets, or with a 10,000-character comment. The database now
 // refuses those however it is reached; the screens refuse them first, with a
 // clear message, instead of sending them to be refused.
 //
@@ -15,7 +15,11 @@
 // The SQL in migration 0109 holds the same numbers; packages/db's
 // limits-match.test.ts fails if the two ever drift apart.
 
-/** A day's pick on one line: whole pallets, never more than this. */
+/**
+ * A day's pick on one line, never more than this. Tenths of a pallet are
+ * allowed since migration 0117 (decision D18) — that rule is
+ * @ori/shared/pallets' isPalletQuantity, as for orders.
+ */
 export const MAX_PICKED_PALLETS = 9999;
 
 /**
@@ -37,8 +41,8 @@ export const MAX_COMMENT_LENGTH = 500;
 // themselves, so a message can never name a different number than is enforced.
 const count = (value: number) => value.toLocaleString("en-US");
 
-/** What a person is told when a picked number is not a whole number from 0 to the limit. */
-export const PICKED_PALLETS_MESSAGE = `כמות המשטחים שנקטפו חייבת להיות מספר שלם בין 0 ל-${count(MAX_PICKED_PALLETS)}.`;
+/** What a person is told when a picked number is below 0 or above the limit. */
+export const PICKED_PALLETS_MESSAGE = `כמות המשטחים שנקטפו חייבת להיות בין 0 ל-${count(MAX_PICKED_PALLETS)}.`;
 
 /** What a person is told when a leftover is below 0 or above the limit. */
 export const LEFTOVER_PALLETS_MESSAGE = `כמות העודף חייבת להיות בין 0 ל-${count(MAX_LEFTOVER_PALLETS)} משטחים.`;

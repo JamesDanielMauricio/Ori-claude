@@ -242,7 +242,7 @@ describe("readPickFileRows", () => {
   it("puts a long quantity into its error message cut", () => {
     const [error] = plan(["מלפפון", "7".repeat(100_000)]).errors;
     expect(plain(error?.message ?? "")).toBe(
-      `"${"7".repeat(200)}…" אינו מספר. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.`,
+      `"${"7".repeat(200)}…" אינו מספר. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.`,
     );
   });
 
@@ -321,32 +321,49 @@ describe("planPickImport", () => {
     expect(result.errors).toEqual([]);
   });
 
-  it("refuses decimals, negatives and text, citing the spreadsheet row", () => {
+  it("refuses a second decimal place, negatives and text, citing the spreadsheet row", () => {
     const result = plan(
-      ["רד-דיימונד גדול", 2.5],
+      ["רד-דיימונד גדול", 2.25],
       ["עגבניה שרי", -1],
       ["מלפפון", "שבע"],
-      ["פלפל אדום", "2,5"],
+      ["פלפל אדום", "2,25"],
       ["Cherry L", true],
     );
     expect(result.changes).toEqual([]);
     expect(result.errors.map((error) => [error.rowNumber, error.product, plain(error.message)])).toEqual([
-      [2, "רד-דיימונד גדול", "2.5 אינו מספר שלם — הליקוט נקלט במשטחים שלמים. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק."],
-      [3, "עגבניה שרי", "-1 הוא מספר שלילי. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק."],
-      [4, "מלפפון", '"שבע" אינו מספר. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.'],
-      [5, "פלפל אדום", "2,5 אינו מספר שלם — הליקוט נקלט במשטחים שלמים. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק."],
-      [6, "Cherry L", '"TRUE" אינו מספר. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.'],
+      [2, "רד-דיימונד גדול", "2.25 — יותר מספרה אחת אחרי הנקודה. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק."],
+      [3, "עגבניה שרי", "-1 הוא מספר שלילי. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק."],
+      [4, "מלפפון", '"שבע" אינו מספר. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.'],
+      [5, "פלפל אדום", "2,25 — יותר מספרה אחת אחרי הנקודה. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק."],
+      [6, "Cherry L", '"TRUE" אינו מספר. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.'],
     ]);
     // The minus stays on the left of its number in a right-to-left line.
     expect(result.errors[1]?.message).toContain("\u2068-1\u2069");
+  });
+
+  // Half a pallet is a pick since migration 0117 (decision D18).
+  it("takes half a pallet, written with a point or a comma, as a number or as text", () => {
+    const result = plan(
+      ["רד-דיימונד גדול", 2.5],
+      ["עגבניה שרי", "0.5"],
+      ["מלפפון", "1,5"],
+      ["פלפל אדום", 0.1 + 0.2],
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.changes.map((change) => [change.lineId, change.to])).toEqual([
+      ["L1", 2.5],
+      ["L2", 0.5],
+      ["L3", 1.5],
+      ["L5", 0.3],
+    ]);
   });
 
   it("reads a decimal comma, but never takes a thousands comma for one", () => {
     // "1,000" read as a decimal comma would quietly have become 1 pallet.
     const result = plan(["מלפפון", "1,000"], ["עגבניה שרי", "12,000"], ["פלפל אדום", "2,00"]);
     expect(result.errors.map((error) => [error.rowNumber, plain(error.message)])).toEqual([
-      [2, '"1,000" אינו מספר. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.'],
-      [3, '"12,000" אינו מספר. יש להזין מספר שלם של משטחים, 0 ומעלה, או להשאיר ריק.'],
+      [2, '"1,000" אינו מספר. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.'],
+      [3, '"12,000" אינו מספר. יש להזין מספר משטחים, 0 ומעלה, עם ספרה אחת לכל היותר אחרי הנקודה (למשל 2.5), או להשאיר ריק.'],
     ]);
     expect(result.changes.map((change) => [change.lineId, change.to])).toEqual([["L5", 2]]);
   });
@@ -440,12 +457,19 @@ describe("planPickImport", () => {
     expect(planPickImport(fileRows(["רד-דיימונד גדול", 3]), LINES, arranged).errors).toEqual([]);
   });
 
-  it("rounds the smallest allowed count up to a whole pallet when arranged in tenths", () => {
+  it("names the smallest allowed count in tenths when arranged in tenths", () => {
     const arranged = new Map([["L2", 2.5]]);
     expect(planPickImport(fileRows(["עגבניה שרי", 2]), LINES, arranged).errors[0]?.message).toBe(
-      "כבר סודרו 2.5 משטחים מהמוצר הזה ללקוחות, אבל בקובץ נקטפו 2. יש להזין לפחות 3, או לשנות קודם את הסידור.",
+      "כבר סודרו 2.5 משטחים מהמוצר הזה ללקוחות, אבל בקובץ נקטפו 2. יש להזין לפחות 2.5, או לשנות קודם את הסידור.",
     );
-    expect(planPickImport(fileRows(["עגבניה שרי", 3]), LINES, arranged).errors).toEqual([]);
+    expect(planPickImport(fileRows(["עגבניה שרי", 2.5]), LINES, arranged).errors).toEqual([]);
+  });
+
+  it("rounds the smallest allowed count up to a tenth when older data holds a finer one", () => {
+    const arranged = new Map([["L2", 2.65]]);
+    expect(planPickImport(fileRows(["עגבניה שרי", 2]), LINES, arranged).errors[0]?.message).toBe(
+      "כבר סודרו 2.65 משטחים מהמוצר הזה ללקוחות, אבל בקובץ נקטפו 2. יש להזין לפחות 2.7, או לשנות קודם את הסידור.",
+    );
   });
 
   it("leaves out of the plan every line the file does not mention", () => {
@@ -482,6 +506,8 @@ describe("planPickImport", () => {
     expect(result.changes).toEqual([
       { rowNumber: 3, lineId: "L2", product: "עגבניה שרי", from: 5, to: 0 },
       { rowNumber: 5, lineId: "L5", product: "פלפל אדום", from: 1, to: 7 },
+      // Half a pallet: an error in this file until picks took tenths (0117).
+      { rowNumber: 6, lineId: "L6", product: "בננה", from: 0, to: 2.5 },
     ]);
     // מלפפון, left blank.
     expect(result.unchanged).toBe(1);
@@ -489,8 +515,8 @@ describe("planPickImport", () => {
       [8, NOT_IN_PICK],
       [11, "חסר שם מוצר"],
     ]);
-    // 2.5, -1, the second רד-דיימונד גדול, and "שבע".
-    expect(result.errors.map((error) => error.rowNumber)).toEqual([6, 7, 9, 10]);
+    // -1, the second רד-דיימונד גדול, and "שבע".
+    expect(result.errors.map((error) => error.rowNumber)).toEqual([7, 9, 10]);
   });
 });
 
@@ -927,7 +953,7 @@ describe("hidden rows", () => {
 
 describe("quantities shown as dates or times", () => {
   const DATE_MESSAGE =
-    "בעמודת המשטחים יש תאריך או שעה, לא מספר — כנראה Excel הפך את מה שהוקלד לתאריך. החזירו את התא לעיצוב מספר רגיל והזינו בו מספר שלם של משטחים.";
+    "בעמודת המשטחים יש תאריך או שעה, לא מספר — כנראה Excel הפך את מה שהוקלד לתאריך. החזירו את התא לעיצוב מספר רגיל והזינו בו את מספר המשטחים.";
 
   it("marks a quantity the file shows as a date: a number, in the quantity's own column", () => {
     expect(
@@ -1364,7 +1390,7 @@ describe("planPickImport — by code", () => {
       { rowNumber: 2, lineId: "L1", product: "רד-דיימונד גדול", from: 3, to: 7 },
     ]);
     // What blocks the upload is called by the label alone: nothing of it is saved.
-    expect(planPickImport(codeRows([ids.romaine, null, 2.5]), twoFamilies, NOTHING_ARRANGED).errors[0]?.product).toBe(
+    expect(planPickImport(codeRows([ids.romaine, null, 2.25]), twoFamilies, NOTHING_ARRANGED).errors[0]?.product).toBe(
       "חסה גדול",
     );
   });
@@ -1572,7 +1598,7 @@ describe("planPickImport — by code", () => {
   it("calls a row known only by its code by Ori's label in what it refuses, and by the code where it skips it", () => {
     // L1: 3 picked + 1 leftover, 5 arranged.
     const result = planPickImport(
-      codeRows([CODE.L1, null, 2], [CODE.L2, null, 2.5], [OTHER_GROWER.A.toUpperCase(), null, 1]),
+      codeRows([CODE.L1, null, 2], [CODE.L2, null, 2.25], [OTHER_GROWER.A.toUpperCase(), null, 1]),
       LINES,
       new Map([["L1", 5]]),
     );

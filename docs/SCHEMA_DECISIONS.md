@@ -5,7 +5,30 @@ A running log of non-obvious decisions made about `packages/db`'s schema — the
 
 ---
 
-## 2026-11-12 (latest) — Each order line records the price it was saved at (`0101`)
+## 2026-12-10 (latest) — Picks in tenths of a pallet (`0117`, decision D18)
+
+James, 2026-12-10: "growers should be able to pick half pallets. so decimal should be allowed". This
+settles D18: a pick takes one decimal place, like an order or an arrangement (`0085`).
+
+- **The database:** `0109`'s `daily_pick_products_pallets_picked_whole` is replaced by
+  `daily_pick_products_pallets_picked_tenths` (`pallets_picked = trunc(pallets_picked, 1)`). The
+  range (0 to 9,999) and the column (`numeric(10,2)`) are unchanged; every stored pick was whole,
+  so every one passes.
+- **The screens:** the grower's pick boxes (נקטף / עודף, also in the office's "בשם מגדל" pencil) and
+  the office's stock dialog on the arrangement board take one decimal place, as the order boxes do
+  (`limitToOneDecimal`): 2.5 stays 2.5, and 2.55 is cut to 2.5 as it is typed. They used to cut "2.5"
+  back to 2 (note "מספר שלם בלבד").
+- **The upload ("בשם מגדל", Excel):** a picked count may hold one decimal place (2.5, or "2,5" as
+  text); 2.25 is refused, never rounded. The template's own cell check and its instructions say the
+  same.
+- **Leftovers:** a leftover box takes tenths too. The database already held a changed leftover to
+  tenths (`0109`), and a carried-over one could already be fractional.
+- **Not changed:** auto-arrange, the board and the WhatsApp texts already counted and wrote tenths,
+  for leftovers and orders.
+
+---
+
+## 2026-11-12 — Each order line records the price it was saved at (`0101`)
 
 James's call, 2026-11-12: a record kept for later use. No screen shows it. `daily_order_products`
 gets `price`, `price_range_from`, `price_range_to` and `price_type`, typed as on
@@ -295,7 +318,7 @@ shown beside it.
   passes unchanged except the four that pinned "whole pallets only".
 - **Not changed (decision D18):** picks and leftovers stay whole on the screens until the client
   says otherwise. A leftover can still come out fractional at the end of a day on which part of a
-  pallet was sold.
+  pallet was sold. *Decided 2026-12-10, migration `0117`: picks take tenths too — see that entry.*
 
 **How it was checked.** `0085` on a copy built from every migration (PostgreSQL 17 in WASM): 26
 checks, including the old behaviour before it (0.14 stored, a 0.4 proposal refused). A whole trading
