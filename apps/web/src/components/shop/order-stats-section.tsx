@@ -10,8 +10,8 @@ import { STATS_WINDOW_DAYS } from "@/lib/order-stats";
 import { shopQueries } from "@/lib/queries/shop";
 
 // The ניהול חנות screen's look back over the last 30 business days (client
-// request, 10 December 2026): two daily averages, the five customers who
-// ordered the most, and every customer's fill rate. The rules behind the
+// request, 10 December 2026): two daily averages, every customer by pallets
+// ordered, and every customer's fill rate. The rules behind the
 // numbers are in lib/order-stats.ts. Drawn in the screen's own card style
 // (shop.tsx's MetricCard), so it reads as more of the same screen.
 
@@ -66,13 +66,13 @@ export function OrderStatsSection({
               value={stats?.avgCustomersPerDay ?? null}
             />
             <AverageCard
-              label="משטחים שהוזמנו — ממוצע ליום"
+              label="משטחים שחולקו - ממוצע ליום על פני 30 ימי עסקים"
               icon="package"
-              value={stats?.avgPalletsPerDay ?? null}
+              value={stats?.avgArrangedPalletsPerDay ?? null}
             />
           </section>
           <section className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            <TopCustomersPanel customers={stats?.topCustomers ?? null} />
+            <OrdersByCustomerPanel customers={stats?.customersByOrdered ?? null} />
             <FulfilmentPanel customers={stats?.fulfilment ?? null} />
           </section>
         </>
@@ -143,22 +143,24 @@ function ListSkeleton({ rows }: { rows: number }) {
   );
 }
 
-function TopCustomersPanel({ customers }: { customers: CustomerPallets[] | null }) {
-  // Bars are relative to the first place, so the gaps between the five read
+function OrdersByCustomerPanel({ customers }: { customers: CustomerPallets[] | null }) {
+  // Bars are relative to the first place, so the gaps between customers read
   // at a glance; the first is always full.
   const max = customers?.[0]?.pallets ?? 0;
   return (
-    <Panel title="5 הלקוחות שהזמינו הכי הרבה משטחים" icon="star">
+    <Panel title={`הזמנות לפי לקוח על פני ${STATS_WINDOW_DAYS} ימי עסקים`} icon="star">
       {customers === null ? (
-        <ListSkeleton rows={5} />
+        <ListSkeleton rows={6} />
       ) : customers.length === 0 ? (
         <p className="px-5 py-4 text-sm text-ink-muted">אף לקוח לא הזמין בתקופה זו.</p>
       ) : (
-        <ol className="divide-y divide-border/60">
+        // Every customer who ordered, as in the fill-rate list beside it: it
+        // scrolls inside its card rather than pushing the page.
+        <ol className="max-h-96 divide-y divide-border/60 overflow-y-auto">
           {customers.map((customer, index) => (
             <li key={customer.customerId} className="px-5 py-3">
               <div className="flex items-baseline gap-3">
-                <span className="w-4 shrink-0 text-xs font-semibold text-ink-subtle tabular-nums">
+                <span className="w-6 shrink-0 text-xs font-semibold text-ink-subtle tabular-nums">
                   {index + 1}
                 </span>
                 <span
@@ -171,7 +173,7 @@ function TopCustomersPanel({ customers }: { customers: CustomerPallets[] | null 
                   {formatPallets(customer.pallets)}
                 </span>
               </div>
-              <Bar ratio={max > 0 ? customer.pallets / max : 0} className="ms-7" />
+              <Bar ratio={max > 0 ? customer.pallets / max : 0} className="ms-9" />
             </li>
           ))}
         </ol>
@@ -184,7 +186,7 @@ function FulfilmentPanel({ customers }: { customers: CustomerFulfilment[] | null
   return (
     <Panel
       title="אחוז מילוי הזמנות לפי לקוח"
-      hint="כמה מהמשטחים שכל לקוח הזמין הוא קיבל בפועל, מהנמוך לגבוה. כל מוצר נספר עד הכמות שהוזמנה; תוספת ללא הזמנה לא נספרת."
+      hint="כמה מהמשטחים שכל לקוח הזמין הוא קיבל בפועל, מהגבוה לנמוך. כל מוצר נספר עד הכמות שהוזמנה; תוספת ללא הזמנה לא נספרת."
       icon="checkCircle"
     >
       {customers === null ? (
