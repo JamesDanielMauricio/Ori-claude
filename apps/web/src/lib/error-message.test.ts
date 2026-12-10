@@ -7,6 +7,7 @@ import {
   ORDERED_PALLETS_MESSAGE,
   PICKED_PALLETS_MESSAGE,
 } from "@ori/shared/limits";
+import { PALLET_QUANTITY_MESSAGE } from "@ori/shared/pallets";
 import { describe, expect, it } from "vitest";
 
 import { errorMessage } from "./error-message";
@@ -226,8 +227,9 @@ describe("errorMessage", () => {
   it("shows a pick or order limit's own Hebrew message", () => {
     const tooMany = savePickLines({ palletsPicked: 10000 });
     expect(errorMessage(tooMany)).toBe(PICKED_PALLETS_MESSAGE);
-    const half = savePickLines({ palletsPicked: 4.5 });
-    expect(errorMessage(half)).toBe(PICKED_PALLETS_MESSAGE);
+    // Half a pallet is a pick since migration 0117; a quarter is not.
+    const quarter = savePickLines({ palletsPicked: 4.25 });
+    expect(errorMessage(quarter)).toBe(PALLET_QUANTITY_MESSAGE);
     const longComment = savePickLines({ comment: "א".repeat(501) });
     expect(errorMessage(longComment)).toBe(COMMENT_LENGTH_MESSAGE);
   });
@@ -237,7 +239,9 @@ describe("errorMessage", () => {
       code: "23514",
       message: `new row for relation "${table}" violates check constraint "${constraint}"`,
     });
-    expect(errorMessage(refusal("daily_pick_products_pallets_picked_whole"))).toBe(PICKED_PALLETS_MESSAGE);
+    expect(errorMessage(refusal("daily_pick_products_pallets_picked_tenths"))).toBe(
+      PALLET_QUANTITY_MESSAGE,
+    );
     expect(errorMessage(refusal("daily_pick_products_pallets_picked_range"))).toBe(PICKED_PALLETS_MESSAGE);
     // Not a CHECK but a trigger that words its refusal the same way (0109).
     expect(errorMessage(refusal("daily_pick_products_leftover_range"))).toBe(LEFTOVER_PALLETS_MESSAGE);

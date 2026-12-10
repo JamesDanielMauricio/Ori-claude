@@ -18,18 +18,29 @@ const sql = readFileSync(
   new URL("../migrations/0109_pick-and-order-limits.sql", import.meta.url),
   "utf8",
 );
+// 0117 replaced 0109's whole-pallet rule for picks with tenths (decision D18).
+const tenthsSql = readFileSync(
+  new URL("../migrations/0117_picks-in-tenths.sql", import.meta.url),
+  "utf8",
+);
 
 // The CHECK expression of one constraint, as the migration writes it.
-function checkOf(name: string): string {
-  const match = new RegExp(`add constraint ${name}\\s+check \\(([^;]*?)\\)(?:,|;)`, "s").exec(sql);
-  if (!match) throw new Error(`constraint ${name} not found in 0109`);
+function checkOf(name: string, source = sql): string {
+  const match = new RegExp(`add constraint ${name}\\s+check \\(([^;]*?)\\)(?:,|;)`, "s").exec(
+    source,
+  );
+  if (!match) throw new Error(`constraint ${name} not found`);
   return match[1]!.replace(/\s+/g, " ");
 }
 
 describe("the database's limits (0109) match the screens' (packages/shared/src/limits.ts)", () => {
-  it("picked pallets: whole, from 0 to MAX_PICKED_PALLETS", () => {
-    expect(checkOf("daily_pick_products_pallets_picked_whole")).toBe(
-      "pallets_picked = trunc(pallets_picked)",
+  // isPalletQuantity (packages/shared/src/pallets.ts) is the screens' side.
+  it("picked pallets: tenths since 0117, from 0 to MAX_PICKED_PALLETS", () => {
+    expect(tenthsSql).toContain(
+      "drop constraint if exists daily_pick_products_pallets_picked_whole",
+    );
+    expect(checkOf("daily_pick_products_pallets_picked_tenths", tenthsSql)).toBe(
+      "pallets_picked = trunc(pallets_picked, 1)",
     );
     expect(checkOf("daily_pick_products_pallets_picked_range")).toBe(
       `pallets_picked >= 0 and pallets_picked <= ${MAX_PICKED_PALLETS}`,

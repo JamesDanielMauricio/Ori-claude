@@ -11,6 +11,7 @@ import {
   FamilyGroupedLines,
   type FamilyGroupedRow,
 } from "@/components/reference-data/family-grouped-lines";
+import { PickReminderConfirmDialog } from "@/components/reference-data/order-reminder-confirm-dialog";
 import { OversightToolbar } from "@/components/reference-data/oversight-toolbar";
 import { ProductFamilyPicker } from "@/components/reference-data/product-family-picker";
 import { TwoColumnRowList } from "@/components/reference-data/two-column-row-list";
@@ -96,6 +97,12 @@ export default function DistributorAsGrowerPage() {
     growerName: string;
   } | null>(null);
   const [uploadTarget, setUploadTarget] = useState<PickUploadTarget | null>(null);
+  // The bell asks "send <grower> a reminder?" before anything goes out — see
+  // PickReminderConfirmDialog.
+  const [reminderTarget, setReminderTarget] = useState<{
+    dailyPickId: string;
+    growerName: string;
+  } | null>(null);
   const [productsDialogGrower, setProductsDialogGrower] = useState<OversightGrower | null>(null);
   const [productDraft, setProductDraft] = useState<Set<string>>(new Set());
   const [savingProducts, setSavingProducts] = useState(false);
@@ -414,7 +421,9 @@ export default function DistributorAsGrowerPage() {
           }
         }}
         editLabel={pick ? `ערוך את מלאי ${grower.name}` : `הוסף מוצרים בעונה עבור ${grower.name}`}
-        onRemind={() => pick && reminderMutation.mutate(pick.id)}
+        onRemind={() =>
+          pick && setReminderTarget({ dailyPickId: pick.id, growerName: grower.name })
+        }
         remindLabel={`שלח תזכורת ל${grower.name}`}
         remindDisabled={
           !dayView.isLive || !pick || pick.status === "closed" || reminderMutation.isPending
@@ -502,6 +511,13 @@ export default function DistributorAsGrowerPage() {
       ) : (
         <TwoColumnRowList rows={rows} />
       )}
+
+      {/* The bell's spinner shows the send, and the result arrives as a toast. */}
+      <PickReminderConfirmDialog
+        target={reminderTarget}
+        onClose={() => setReminderTarget(null)}
+        onConfirm={(dailyPickId) => reminderMutation.mutate(dailyPickId)}
+      />
 
       <GrowerPickDialog
         pickId={pickDialogGrower?.pickId ?? null}

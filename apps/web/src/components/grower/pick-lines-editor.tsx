@@ -1,7 +1,7 @@
 import { savePickLinesInputSchema, toSavePickLinesRpcArgs } from "@ori/domain/grower";
 import { MAX_COMMENT_LENGTH } from "@ori/shared/limits";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PickConfirmationDialog, type PickReviewFamily } from "@/components/grower/pick-confirmation-dialog";
 import {
@@ -21,8 +21,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/error-message";
 import { hasChanges } from "@/lib/has-changes";
-import { blockWheel, useWholeNumberInput } from "@/lib/integer-input";
+import { blockWheel } from "@/lib/integer-input";
 import { mergeOnError, optimisticUpdate } from "@/lib/optimistic-mutation";
+import { limitToOneDecimal } from "@/lib/pallet-input";
 import { growerQueries, type PickProductLineRow } from "@/lib/queries/grower";
 import { submitPickIfStillDraft } from "@/lib/submit-pick-if-draft";
 import { createClient } from "@/lib/supabase/client";
@@ -128,10 +129,9 @@ function NumberCell({
   disabled: boolean;
   onChange: (next: string) => void;
 }) {
-  // Whole pallets only: a point or comma ends the number, and the note under
-  // the box says why the rest wasn't typed (lib/integer-input.ts).
-  const whole = useWholeNumberInput(onChange);
-  const noteId = useId();
+  // One decimal place, so half a pallet can be entered (decision D18,
+  // migration 0117): limitToOneDecimal cuts anything finer as it is typed or
+  // pasted, as on the customer's order screen.
   return (
     <div className="flex w-24 shrink-0 flex-col gap-1">
       <span aria-hidden className="text-[11px] font-medium text-ink-subtle @2xl:hidden">
@@ -140,22 +140,15 @@ function NumberCell({
       <input
         type="number"
         min="0"
-        step="1"
+        step="0.1"
+        inputMode="decimal"
         disabled={disabled}
         aria-label={ariaLabel}
-        aria-describedby={whole.cutNote ? noteId : undefined}
         className={`${inputClassName} w-full`}
         value={value}
-        onKeyDown={whole.onKeyDown}
-        onBlur={whole.onBlur}
         onWheel={blockWheel}
-        onChange={whole.onChange}
+        onChange={(event) => onChange(limitToOneDecimal(event.target.value))}
       />
-      {whole.cutNote && (
-        <span id={noteId} role="alert" className="text-[11px] font-medium text-danger">
-          מספר שלם בלבד
-        </span>
-      )}
     </div>
   );
 }

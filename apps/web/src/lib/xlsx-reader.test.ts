@@ -101,14 +101,15 @@ const LEGEND = [
   "הסבר מלא ושורה לדוגמה בגיליון 'הוראות'.",
 ];
 
-// The legend of the template offered since the code column, in column E.
+// The legend of the template offered since the code column, in column E —
+// its quantities line as it reads since picks take tenths (migration 0117).
 const CODE_LEGEND = [
   "ממלאים את התאים הצהובים — שורה לכל מוצר.",
   "את הקוד מעתיקים ממסך המוצרים: עמודת 'קוד מוצר', כפתור ההעתקה.",
   "כשיש בשורה קוד, הקוד קובע איזה מוצר זה; בלי קוד — לפי השם.",
   "קובץ אחד לכל מגדל; מעלים אותו מהשורה שלו במסך 'בשם מגדל'.",
   "תא ריק משאיר את הכמות כפי שהיא באורי; 0 מאפס.",
-  "כמויות במשטחים שלמים. העודף לא משתנה בהעלאה.",
+  "אפשר גם חצאי משטחים (למשל 2.5). העודף לא משתנה בהעלאה.",
   "הסבר מלא ושורה לדוגמה בגיליון 'הוראות'.",
 ];
 

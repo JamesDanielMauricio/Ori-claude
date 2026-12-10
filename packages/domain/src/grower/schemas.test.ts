@@ -5,6 +5,7 @@ import {
   LEFTOVER_PALLETS_MESSAGE,
   PICKED_PALLETS_MESSAGE,
 } from "@ori/shared/limits";
+import { PALLET_QUANTITY_MESSAGE } from "@ori/shared/pallets";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,8 +16,8 @@ import {
 
 // The database's own limits on a pick line (migration 0109), checked by the
 // schema every pick save goes through, so the screen answers in Hebrew before
-// sending. Found in testing: 4.5, 99,999,999 and a 10,000-character comment
-// were all accepted.
+// sending. Found in testing: 99,999,999 and a 10,000-character comment were
+// both accepted. A half pallet is a pick since migration 0117 (decision D18).
 describe("savePickLinesInputSchema: the database's limits, told first", () => {
   const messages = (line: Record<string, unknown>) => {
     const result = savePickLinesInputSchema.safeParse({
@@ -34,13 +35,20 @@ describe("savePickLinesInputSchema: the database's limits, told first", () => {
     return result.success ? [] : result.error.issues.map((issue) => issue.message);
   };
 
-  it("takes whole pallets from 0 to 9,999", () => {
-    for (const palletsPicked of [0, 1, 128, 9999]) expect(messages({ palletsPicked })).toEqual([]);
+  it("takes pallets from 0 to 9,999, with one decimal place — half a pallet too", () => {
+    for (const palletsPicked of [0, 0.5, 1, 2.5, 4.5, 128, 9999, 9998.9])
+      expect(messages({ palletsPicked })).toEqual([]);
   });
 
-  it("refuses a half pallet, a negative and anything above 9,999, in Hebrew", () => {
-    for (const palletsPicked of [4.5, -1, 10000, 99999999]) {
+  it("refuses a negative and anything above 9,999, in Hebrew", () => {
+    for (const palletsPicked of [-1, 10000, 99999999]) {
       expect(messages({ palletsPicked })).toContain(PICKED_PALLETS_MESSAGE);
+    }
+  });
+
+  it("refuses a second decimal place, in Hebrew", () => {
+    for (const palletsPicked of [2.25, 0.05]) {
+      expect(messages({ palletsPicked })).toEqual([PALLET_QUANTITY_MESSAGE]);
     }
   });
 
