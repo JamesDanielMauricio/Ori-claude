@@ -7,8 +7,10 @@ import {
   cellTone,
   filterMatrixRows,
   flattenMatrixRows,
+  orderByRanks,
   orderedOnly,
   productColumnWidth,
+  rankByAvailable,
   type MatrixProductRow,
   type ProposedAllocation,
 } from "./matrix-data";
@@ -140,10 +142,7 @@ function rowFor(varietyId: string): MatrixProductRow {
 
 describe("buildMatrix columns", () => {
   it("is one column per customer with an order header, sorted by name", () => {
-    expect(build().columns.map((column) => column.customerName)).toEqual([
-      "אבי הפצה",
-      "בני שיווק",
-    ]);
+    expect(build().columns.map((column) => column.customerName)).toEqual(["אבי הפצה", "בני שיווק"]);
   });
 
   it("keeps a customer who ordered nothing at all", () => {
@@ -387,7 +386,10 @@ describe("cellTarget", () => {
     const growerB = { ...rowFor(lemon.id).growers[1]!, closed: true };
     expect(cellTarget(growerB, 1, columns)).toBeNull();
     const lycheeRow = rowFor(lychee.id);
-    const closedLychee = { ...lycheeRow, growers: lycheeRow.growers.map((g) => ({ ...g, closed: true })) };
+    const closedLychee = {
+      ...lycheeRow,
+      growers: lycheeRow.growers.map((g) => ({ ...g, closed: true })),
+    };
     expect(cellTarget(closedLychee, 0, columns)).toBeNull();
   });
 
@@ -455,7 +457,11 @@ describe("buildMatrix with unsaved changes", () => {
   }
 
   it("shows a new number in an empty cell and marks it unsaved", () => {
-    expect(preview().lychees.cells[0]).toMatchObject({ allocated: 3, unsaved: true, recordId: null });
+    expect(preview().lychees.cells[0]).toMatchObject({
+      allocated: 3,
+      unsaved: true,
+      recordId: null,
+    });
   });
 
   it("takes it off what is still available on the lot", () => {
@@ -828,5 +834,41 @@ describe("orderedOnly", () => {
     expect(whole.columns).toHaveLength(4);
     expect(whole.rows[1]?.cells).toHaveLength(4);
     expect(whole.rows[1]?.growers[0]?.cells).toHaveLength(4);
+  });
+});
+
+describe("rankByAvailable / orderByRanks", () => {
+  // Only the fields the sort reads; the rest of a row is irrelevant here.
+  const row = (varietyId: string, available: number) =>
+    ({ varietyId, available }) as MatrixProductRow;
+  const ids = (rows: MatrixProductRow[]) => rows.map((r) => r.varietyId);
+  const rows = [row("a", 3), row("b", 0), row("c", 3), row("d", 12)];
+
+  it("sorts ascending, keeping catalog order on ties", () => {
+    expect(ids(orderByRanks(rows, rankByAvailable(rows, "asc")))).toEqual(["b", "a", "c", "d"]);
+  });
+
+  it("sorts descending, keeping catalog order on ties", () => {
+    expect(ids(orderByRanks(rows, rankByAvailable(rows, "desc")))).toEqual(["d", "a", "c", "b"]);
+  });
+
+  it("leaves the order alone with no ranks", () => {
+    expect(orderByRanks(rows, null)).toBe(rows);
+  });
+
+  it("keeps the ranked order when זמין later changes", () => {
+    const ranks = rankByAvailable(rows, "asc");
+    const typed = [row("a", 3), row("b", 9), row("c", 3), row("d", 12)];
+    expect(ids(orderByRanks(typed, ranks))).toEqual(["b", "a", "c", "d"]);
+  });
+
+  it("puts rows the ranks do not know last, in their own order", () => {
+    const ranks = rankByAvailable([row("a", 3), row("b", 0)], "asc");
+    expect(ids(orderByRanks([row("x", 1), row("a", 3), row("y", 0), row("b", 0)], ranks))).toEqual([
+      "b",
+      "a",
+      "x",
+      "y",
+    ]);
   });
 });

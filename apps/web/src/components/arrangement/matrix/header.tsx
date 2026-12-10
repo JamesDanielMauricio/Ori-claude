@@ -1,4 +1,6 @@
-import type { Matrix } from "../matrix-data";
+import { Icon } from "@/components/ui/icon";
+
+import type { AvailableSort, Matrix } from "../matrix-data";
 
 import { CELL_BORDER, HEADER_H, W_ALLOCATED, W_STOCK, Z_CORNER, Z_HEADER } from "./geometry";
 
@@ -11,10 +13,15 @@ import { CELL_BORDER, HEADER_H, W_ALLOCATED, W_STOCK, Z_CORNER, Z_HEADER } from 
 export function MatrixHeader({
   columns,
   productWidth,
+  availableSort = null,
+  onSortAvailable,
 }: {
   columns: Matrix["columns"];
   /** The products column's width this render — see productColumnWidth. */
   productWidth: number;
+  availableSort?: AvailableSort;
+  /** When given, זמין is a button that changes the sort. */
+  onSortAvailable?: () => void;
 }) {
   return (
     <thead>
@@ -60,9 +67,35 @@ export function MatrixHeader({
         <th
           scope="col"
           style={{ left: W_ALLOCATED }}
+          aria-sort={
+            availableSort === "asc"
+              ? "ascending"
+              : availableSort === "desc"
+                ? "descending"
+                : undefined
+          }
           className={`sticky top-0 ${Z_CORNER} ${CELL_BORDER} bg-surface-muted px-2 align-bottom pb-3 text-xs font-semibold leading-tight text-ink-subtle`}
         >
-          זמין
+          {onSortAvailable ? (
+            <button
+              type="button"
+              onClick={onSortAvailable}
+              title="מיון לפי זמין"
+              className={`inline-flex items-center gap-0.5 rounded-sm transition-colors hover:text-accent ${
+                availableSort ? "text-accent" : ""
+              }`}
+            >
+              זמין
+              {availableSort && (
+                <Icon
+                  name="chevronDown"
+                  className={`h-3 w-3 ${availableSort === "asc" ? "rotate-180" : ""}`}
+                />
+              )}
+            </button>
+          ) : (
+            "זמין"
+          )}
         </th>
         <th
           scope="col"
