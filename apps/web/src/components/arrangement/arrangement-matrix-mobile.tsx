@@ -8,6 +8,9 @@ import { limitToOneDecimal } from "@/lib/pallet-input";
 import { formatPallets } from "./board-data";
 import {
   CELL_TONE,
+  CLOSED_CHIP,
+  CLOSED_LABEL,
+  closedPickTitle,
   DONE_FILL,
   DONE_INK,
   DONE_TITLE,
@@ -21,7 +24,9 @@ import {
   cellTarget,
   editableStockLine,
   isFullyArranged,
+  isPickClosed,
   parseMatrixQuantity,
+  soleGrowerName,
   type CellTarget,
   type Matrix,
   type MatrixColumn,
@@ -57,6 +62,7 @@ export function ArrangementMatrixMobile({
   onCommit,
   onEditStock,
   emptyLabel = NO_ROWS_LABEL,
+  markClosed = false,
 }: {
   matrix: Matrix;
   // Shared with the desktop grid's own expand/collapse set (both keyed by
@@ -76,6 +82,8 @@ export function ArrangementMatrixMobile({
   onEditStock?: (pickLineId: string) => void;
   /** What to say when there are no rows — the caller knows why there are none. */
   emptyLabel?: string;
+  /** Mark the closed picks — see ArrangementMatrix's prop of the same name. */
+  markClosed?: boolean;
 }) {
   const { columns, rows } = matrix;
   const [customerId, setCustomerId] = useState("");
@@ -134,6 +142,7 @@ export function ArrangementMatrixMobile({
               editable={editable}
               onCommit={onCommit}
               onEditStock={onEditStock}
+              markClosed={markClosed}
             />
           ))}
         </ul>
@@ -153,6 +162,7 @@ function ProductCard({
   editable,
   onCommit,
   onEditStock,
+  markClosed,
 }: {
   row: MatrixProductRow;
   entries: ColumnEntry[];
@@ -162,6 +172,7 @@ function ProductCard({
   editable: boolean;
   onCommit: (write: MatrixWrite) => Promise<boolean>;
   onEditStock: ((pickLineId: string) => void) | undefined;
+  markClosed: boolean;
 }) {
   // Same signal as the desktop grid's marked cells, one level up: this
   // product has demand somewhere, so it's worth opening even before you know
@@ -172,6 +183,8 @@ function ProductCard({
   // a wrapper — a button inside a button is invalid, and a tap on the stock
   // button must not also toggle the card.
   const stockLine = editableStockLine(row, editable && onEditStock !== undefined);
+  const closedTitle =
+    markClosed && isPickClosed(row) ? closedPickTitle(soleGrowerName(row)) : undefined;
 
   return (
     <li
@@ -200,6 +213,7 @@ function ProductCard({
         </span>
 
         <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {closedTitle && <ClosedChip title={closedTitle} />}
           {stockLine ? (
             <Stat
               label="במלאי"
@@ -242,6 +256,7 @@ function ProductCard({
                   editable={editable}
                   onCommit={onCommit}
                   onEditStock={onEditStock}
+                  markClosed={markClosed}
                 />
               ))}
             </div>
@@ -252,6 +267,7 @@ function ProductCard({
               fullColumns={fullColumns}
               editable={editable}
               onCommit={onCommit}
+              closedTitle={closedTitle}
             />
           )}
         </div>
@@ -267,6 +283,7 @@ function GrowerBlock({
   editable,
   onCommit,
   onEditStock,
+  markClosed,
 }: {
   grower: MatrixGrowerRow;
   entries: ColumnEntry[];
@@ -274,15 +291,18 @@ function GrowerBlock({
   editable: boolean;
   onCommit: (write: MatrixWrite) => Promise<boolean>;
   onEditStock: ((pickLineId: string) => void) | undefined;
+  markClosed: boolean;
 }) {
   const stockLine = editableStockLine(grower, editable && onEditStock !== undefined);
+  const closedTitle = markClosed && grower.closed ? closedPickTitle(grower.growerName) : undefined;
   return (
     <div className="overflow-hidden rounded-lg bg-surface shadow-card ring-1 ring-inset ring-border/70">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-muted/60 px-3 py-2">
         <p className="min-w-0 truncate text-xs font-semibold text-ink" title={grower.growerName}>
           {grower.growerName}
         </p>
-        <span className="flex shrink-0 gap-3">
+        <span className="flex shrink-0 items-center gap-3">
+          {closedTitle && <ClosedChip title={closedTitle} />}
           <Stat
             label="במלאי"
             value={grower.inStock}
@@ -307,6 +327,7 @@ function GrowerBlock({
           fullColumns={fullColumns}
           editable={editable}
           onCommit={onCommit}
+          closedTitle={closedTitle}
         />
       </div>
     </div>
@@ -319,12 +340,15 @@ function CustomerCellList({
   fullColumns,
   editable,
   onCommit,
+  closedTitle,
 }: {
   owner: MatrixRow;
   entries: ColumnEntry[];
   fullColumns: MatrixColumn[];
   editable: boolean;
   onCommit: (write: MatrixWrite) => Promise<boolean>;
+  /** Set when the owner's pick is closed: why its boxes cannot be typed into. */
+  closedTitle?: string | undefined;
 }) {
   if (entries.length === 0) {
     return <p className="px-1 py-2 text-xs text-ink-muted">אין לקוחות להצגה.</p>;
@@ -332,6 +356,14 @@ function CustomerCellList({
 
   return (
     <ul className="flex flex-col gap-1.5">
+      {/* Said in words above the boxes, not left to a hover hint: there is
+          no hover on a touch screen. */}
+      {closedTitle && (
+        <li className="flex items-start gap-1.5 px-1 pb-1 text-xs font-semibold text-accent">
+          <Icon name="truck" className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>{closedTitle}</span>
+        </li>
+      )}
       {entries.map(({ column, index }) => {
         const cell = owner.cells[index];
         if (!cell) return null;
@@ -388,13 +420,16 @@ function CustomerCellList({
             ) : (
               // Same dashed "this is a total, not a control" treatment the
               // desktop grid uses for its own read-only cells — including the
-              // accent on a number that is not saved yet.
+              // accent on a number that is not saved yet, and the plain edge
+              // of a closed pick's locked box.
               <span
-                title={cell.unsaved ? UNSAVED_TITLE : undefined}
+                title={cell.unsaved ? UNSAVED_TITLE : closedTitle}
                 className={`flex h-11 w-24 shrink-0 items-center justify-center rounded-md border text-center text-sm font-semibold ${
                   cell.unsaved
                     ? UNSAVED_BOX
-                    : "border-dashed border-border-strong bg-surface-muted/70 text-ink-muted"
+                    : closedTitle
+                      ? "border-border bg-surface-muted/70 text-ink-muted"
+                      : "border-dashed border-border-strong bg-surface-muted/70 text-ink-muted"
                 }`}
               >
                 {displayValue}
@@ -481,6 +516,19 @@ function MatrixMobileInput({
         unsaved ? UNSAVED_BOX : "border-border-strong bg-surface text-ink"
       }`}
     />
+  );
+}
+
+/** A closed pick's mark — the desktop grid's chip, with room for its word. */
+function ClosedChip({ title }: { title: string }) {
+  return (
+    <span
+      title={title}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${CLOSED_CHIP}`}
+    >
+      <Icon name="truck" className="h-3.5 w-3.5" />
+      <span>{CLOSED_LABEL}</span>
+    </span>
   );
 }
 

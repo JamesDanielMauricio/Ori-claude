@@ -59,6 +59,9 @@ export type { MatrixWrite } from "./matrix/use-matrix-cursor";
 // How cells look by what they say, shared with the mobile list.
 export {
   CELL_TONE,
+  CLOSED_CHIP,
+  CLOSED_LABEL,
+  closedPickTitle,
   DONE_FILL,
   DONE_INK,
   DONE_TITLE,
@@ -77,6 +80,7 @@ export function ArrangementMatrix({
   emptyLabel = NO_ROWS_LABEL,
   availableSort = null,
   onSortAvailable,
+  markClosed = false,
 }: {
   matrix: Matrix;
   expanded: ReadonlySet<string>;
@@ -98,6 +102,12 @@ export function ArrangementMatrix({
   availableSort?: AvailableSort;
   /** When given, the זמין header is a button that changes the sort. */
   onSortAvailable?: () => void;
+  /**
+   * Mark the rows whose pick is closed. Off once the day can no longer be
+   * arranged at all: every pick is closed for good then, and a mark on every
+   * row would say nothing — the rule the truck on סידור לפי מגדל follows.
+   */
+  markClosed?: boolean;
 }) {
   const { columns } = matrix;
   const rows = flattenMatrixRows(matrix.rows, expanded);
@@ -248,6 +258,7 @@ export function ArrangementMatrix({
                   onCommit={() => void commitDraft()}
                   onKeyDown={handleKeyDown}
                   onFocusCell={setActive}
+                  markClosed={markClosed}
                   {...(onEditStock ? { onEditStock } : {})}
                 />
               );

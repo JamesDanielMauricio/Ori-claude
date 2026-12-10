@@ -31,6 +31,11 @@ export const W_ALLOCATED = 92;
 // Under this width the products column switches to its compact label: no
 // alignment spacer, a slightly smaller name on up to three lines.
 export const COMPACT_PRODUCT_BELOW = 160;
+// From this width a closed pick's chip spells out "נסגר" beside its truck.
+// The word costs about 30px, and below this that comes out of the name: a
+// two-line name ("סנטה מריה 55-60") would be cut to fit, which is worse than
+// the truck alone (the same icon the truck button on סידור לפי מגדל uses).
+export const CLOSED_WORD_FROM = 190;
 /** Total width of the pinned trailing (left, in RTL) pane. */
 export const TRAIL_PANE = W_AVAILABLE + W_ALLOCATED;
 /** Rows rendered beyond each edge of the viewport, so a flick doesn't blank. */

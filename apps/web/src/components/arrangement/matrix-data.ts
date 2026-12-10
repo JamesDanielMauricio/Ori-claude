@@ -538,6 +538,25 @@ export function isFullyArranged(
   return row.inStock + row.leftover > 0 && row.available === 0;
 }
 
+/**
+ * The row stands for a closed pick (the truck on סידור לפי מגדל), so nothing
+ * on it can be arranged until that pick is reopened. A grower row is its own
+ * line; a product row counts only when every grower under it is closed — the
+ * whole row is read-only then. One with only some growers closed does not:
+ * those growers carry the mark on their own rows once it is opened, and the
+ * row itself can still be filled from the others.
+ */
+export function isPickClosed(row: MatrixRow): boolean {
+  if (row.kind === "grower") return row.closed;
+  return row.growers.length > 0 && row.growers.every((grower) => grower.closed);
+}
+
+/** The grower a row's pick belongs to, or null when the row spans several. */
+export function soleGrowerName(row: MatrixRow): string | null {
+  if (row.kind === "grower") return row.growerName;
+  return row.growers.length === 1 ? (row.growers[0]?.growerName ?? null) : null;
+}
+
 /** The optional זמין sort: ascending, descending, or none (catalog order). */
 export type AvailableSort = "asc" | "desc" | null;
 

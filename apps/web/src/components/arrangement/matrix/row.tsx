@@ -10,12 +10,17 @@ import {
   cellTone,
   editableStockLine,
   isFullyArranged,
+  isPickClosed,
+  soleGrowerName,
   type Matrix,
   type MatrixRow,
 } from "../matrix-data";
 
 import {
   CELL_TONE,
+  CLOSED_CHIP,
+  CLOSED_LABEL,
+  closedPickTitle,
   DONE_FILL,
   DONE_INK,
   DONE_TITLE,
@@ -24,6 +29,7 @@ import {
 } from "./cell-look";
 import {
   CELL_BORDER,
+  CLOSED_WORD_FROM,
   COMPACT_PRODUCT_BELOW,
   HEADER_H,
   ROW_H,
@@ -72,6 +78,7 @@ export function MatrixRowCells({
   onKeyDown,
   onFocusCell,
   onEditStock,
+  markClosed,
 }: {
   row: MatrixRow;
   rowIndex: number;
@@ -89,11 +96,20 @@ export function MatrixRowCells({
   onFocusCell: (cell: CellAddress) => void;
   /** Opens the quick stock edit for a pick line; without it סה״כ במלאי is a plain number. */
   onEditStock?: (pickLineId: string) => void;
+  /** Whether a closed pick gets its mark — see ArrangementMatrix's prop of the same name. */
+  markClosed: boolean;
 }) {
   const isProduct = row.kind === "product";
   const compact = productWidth < COMPACT_PRODUCT_BELOW;
   const isActiveRow = active?.row === rowIndex;
   const label = isProduct ? row.varietyName : row.growerName;
+  // A closed pick: its boxes are read-only, and before this the dashed boxes
+  // were the only sign — the same look a multi-grower total has, which says
+  // nothing about why (client feedback, 10 December 2026). The name cell
+  // carries a truck chip now, and the boxes say why when pointed at.
+  const closed = markClosed && isPickClosed(row);
+  const closedTitle = closed ? closedPickTitle(soleGrowerName(row)) : undefined;
+  const spellClosed = productWidth >= CLOSED_WORD_FROM;
 
   // A grower row is one lot inside the product above it, so it is tinted and
   // indented rather than drawn as a peer — the indent and the band are what
@@ -161,6 +177,19 @@ export function MatrixRowCells({
               </span>
             )}
           </span>
+          {/* At the far edge of the name cell, so the chips of closed rows
+              line up down the frozen column and a glance down it finds them.
+              A narrower column keeps only the truck (see CLOSED_WORD_FROM);
+              the word stays for screen readers. */}
+          {closed && (
+            <span
+              title={closedTitle}
+              className={`ms-auto inline-flex shrink-0 items-center gap-1 rounded-full text-[11px] font-semibold leading-none ${spellClosed ? "px-1.5 py-1" : "p-1"} ${CLOSED_CHIP}`}
+            >
+              <Icon name="truck" className={spellClosed ? "h-3 w-3" : "h-3.5 w-3.5"} />
+              <span className={spellClosed ? undefined : "sr-only"}>{CLOSED_LABEL}</span>
+            </span>
+          )}
         </div>
       </th>
 
@@ -297,15 +326,21 @@ export function MatrixRowCells({
                 // a suggestion out. The dashed edge says "this is a total",
                 // not "this is disabled".
                 //
+                // A closed pick's box is the exception: it IS locked, so it
+                // drops the dashes for a plain quiet edge, and pointing at it
+                // says why it cannot be typed into.
+                //
                 // A sum with an unsaved change under it — a number typed or
                 // suggested, or a box emptied — takes the same accent as
                 // that box.
                 <span
-                  title={cell.unsaved ? UNSAVED_TITLE : undefined}
+                  title={cell.unsaved ? UNSAVED_TITLE : closedTitle}
                   className={`flex h-7 w-full items-center justify-center rounded-sm border text-center text-sm font-semibold ${
                     cell.unsaved
                       ? UNSAVED_BOX
-                      : "border-dashed border-border-strong bg-surface-muted/70 text-ink-muted"
+                      : closed
+                        ? "border-border bg-surface-muted/70 text-ink-muted"
+                        : "border-dashed border-border-strong bg-surface-muted/70 text-ink-muted"
                   }`}
                 >
                   {palletsOrBlank(cell.allocated)}
