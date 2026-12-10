@@ -1,6 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { computeOrderStats, STATS_WINDOW_DAYS, type OrderStats } from "@/lib/order-stats";
+import {
+  type ArrangedPallets,
+  computeOrderStats,
+  STATS_WINDOW_DAYS,
+  type OrderStats,
+} from "@/lib/order-stats";
 import { createClient } from "@/lib/supabase/client";
 
 // Server reads behind the Shop screen and the sidebar's business-day panel,
@@ -107,7 +112,9 @@ export const shopQueries = {
   // The 30-business-day order statistics (lib/order-stats.ts): the last 30
   // closed trading days before `beforeDate` (the day the screen shows; null
   // with no day = the latest 30), and every order line of more than 0
-  // pallets on them with what was arranged against it.
+  // pallets on them with what was arranged against it, plus every
+  // arrangement record on them (for the arranged-pallets average, which
+  // counts extras on 0-pallet lines too).
   //
   // Closed days never change, so this opts out of the live refresh that
   // re-reads every query on every change anywhere (lib/live-updates.ts): it
@@ -162,7 +169,25 @@ export const shopQueries = {
           }
           if (data.length < PAGE_SIZE) break;
         }
-        return computeOrderStats(days, lines);
+
+        const arranged: ArrangedPallets[] = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error } = await supabase
+            .from("arrangement_records")
+            .select("id, quantity_pallets, daily_arrangements!inner(trading_day_id)")
+            .in("daily_arrangements.trading_day_id", dayIds)
+            .order("id")
+            .range(from, from + PAGE_SIZE - 1);
+          if (error) throw error;
+          for (const row of data) {
+            arranged.push({
+              dayId: row.daily_arrangements.trading_day_id,
+              pallets: Number(row.quantity_pallets),
+            });
+          }
+          if (data.length < PAGE_SIZE) break;
+        }
+        return computeOrderStats(days, lines, arranged);
       },
     });
   },
