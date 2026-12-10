@@ -9,11 +9,19 @@ import {
   cellTarget,
   cellTone,
   editableStockLine,
+  isFullyArranged,
   type Matrix,
   type MatrixRow,
 } from "../matrix-data";
 
-import { CELL_TONE, UNSAVED_BOX, UNSAVED_TITLE } from "./cell-look";
+import {
+  CELL_TONE,
+  DONE_FILL,
+  DONE_INK,
+  DONE_TITLE,
+  UNSAVED_BOX,
+  UNSAVED_TITLE,
+} from "./cell-look";
 import {
   CELL_BORDER,
   COMPACT_PRODUCT_BELOW,
@@ -102,6 +110,7 @@ export function MatrixRowCells({
   // exists to make visible.
   const stickyTint = isActiveRow ? "bg-accent-soft" : rowBase;
   const stockLine = editableStockLine(row, editable && onEditStock !== undefined);
+  const done = isFullyArranged(row);
 
   return (
     <tr style={{ height: ROW_H }}>
@@ -311,12 +320,15 @@ export function MatrixRowCells({
       <TotalCell
         value={formatPallets(row.available)}
         offset={{ left: W_ALLOCATED }}
-        tint={stickyTint}
+        tint={done ? DONE_FILL : stickyTint}
+        done={done}
         // Negative available means the pick line is over-committed. The
         // server refuses to create that, so it can only appear when a
         // grower revises pallets_picked downwards after the fact — which is
         // precisely when the distributor needs to see it shouting.
-        tone={row.available < 0 ? "danger" : row.available === 0 ? "muted" : "normal"}
+        tone={
+          row.available < 0 ? "danger" : done ? "done" : row.available === 0 ? "muted" : "normal"
+        }
       />
       <TotalCell
         value={formatPallets(row.allocated)}
@@ -333,6 +345,7 @@ const TONE_CLASS = {
   muted: "text-ink-subtle",
   accent: "text-accent font-bold",
   danger: "text-danger font-bold",
+  done: DONE_INK,
 } as const;
 
 /** One pinned numeric column. */
@@ -343,11 +356,14 @@ function TotalCell({
   tone = "normal",
   onEdit,
   editLabel,
+  done = false,
 }: {
   value: string;
   offset: { right: number } | { left: number };
   tint: string;
   tone?: keyof typeof TONE_CLASS;
+  /** Fully arranged: a check beside the number, so "done" is not colour alone. */
+  done?: boolean;
   /** When given, the number is a button that calls it (סה״כ במלאי → the stock popup). */
   onEdit?: () => void;
   editLabel?: string;
@@ -355,9 +371,16 @@ function TotalCell({
   return (
     <td
       style={offset}
+      title={done ? DONE_TITLE : undefined}
       className={`sticky ${Z_STICKY_COL} ${CELL_BORDER} ${tint} px-2 text-center text-sm font-semibold ${TONE_CLASS[tone]}`}
     >
-      {onEdit ? (
+      {done ? (
+        <span className="inline-flex items-center gap-1">
+          <Icon name="check" className="h-3.5 w-3.5" />
+          {value}
+          <span className="sr-only"> — הכול סודר</span>
+        </span>
+      ) : onEdit ? (
         <button
           type="button"
           onClick={onEdit}

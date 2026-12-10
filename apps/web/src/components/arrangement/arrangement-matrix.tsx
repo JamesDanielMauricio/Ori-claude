@@ -57,7 +57,15 @@ import { useMatrixScroll } from "./matrix/use-matrix-scroll";
 
 export type { MatrixWrite } from "./matrix/use-matrix-cursor";
 // How cells look by what they say, shared with the mobile list.
-export { CELL_TONE, NO_ROWS_LABEL, UNSAVED_BOX, UNSAVED_TITLE } from "./matrix/cell-look";
+export {
+  CELL_TONE,
+  DONE_FILL,
+  DONE_INK,
+  DONE_TITLE,
+  NO_ROWS_LABEL,
+  UNSAVED_BOX,
+  UNSAVED_TITLE,
+} from "./matrix/cell-look";
 
 export function ArrangementMatrix({
   matrix,

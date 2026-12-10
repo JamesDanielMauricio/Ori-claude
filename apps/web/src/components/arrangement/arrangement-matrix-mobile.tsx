@@ -8,6 +8,9 @@ import { limitToOneDecimal } from "@/lib/pallet-input";
 import { formatPallets } from "./board-data";
 import {
   CELL_TONE,
+  DONE_FILL,
+  DONE_INK,
+  DONE_TITLE,
   NO_ROWS_LABEL,
   UNSAVED_BOX,
   UNSAVED_TITLE,
@@ -17,6 +20,7 @@ import {
   cellTone,
   cellTarget,
   editableStockLine,
+  isFullyArranged,
   parseMatrixQuantity,
   type CellTarget,
   type Matrix,
@@ -209,7 +213,7 @@ function ProductCard({
           <Stat
             label="זמין"
             value={row.available}
-            tone={row.available < 0 ? "danger" : "normal"}
+            tone={row.available < 0 ? "danger" : isFullyArranged(row) ? "done" : "normal"}
           />
           {hasDemand && <StatusPill tone="marked">הוזמן {formatPallets(row.ordered)}</StatusPill>}
         </span>
@@ -292,7 +296,7 @@ function GrowerBlock({
           <Stat
             label="זמין"
             value={grower.available}
-            tone={grower.available < 0 ? "danger" : "normal"}
+            tone={grower.available < 0 ? "danger" : isFullyArranged(grower) ? "done" : "normal"}
           />
         </span>
       </div>
@@ -489,7 +493,7 @@ function Stat({
 }: {
   label: string;
   value: number;
-  tone?: "danger" | "normal";
+  tone?: "danger" | "done" | "normal";
   /** When given, the stat is a button that calls it (במלאי → the stock popup). */
   onEdit?: () => void;
   editLabel?: string;
@@ -505,6 +509,22 @@ function Stat({
       </span>
     </>
   );
+  // Fully arranged: the grid's green and check, as a small chip.
+  if (tone === "done") {
+    return (
+      <span
+        title={DONE_TITLE}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-xs ${DONE_FILL} ${DONE_INK}`}
+      >
+        <Icon name="check" className="h-3 w-3" />
+        <span>{label} </span>
+        <span className="font-semibold tabular-nums" dir="ltr">
+          {formatPallets(value)}
+        </span>
+        <span className="sr-only"> — הכול סודר</span>
+      </span>
+    );
+  }
   if (!onEdit) return <span className="whitespace-nowrap text-xs">{content}</span>;
   return (
     // Padded to a larger tap target than the text, and underlined on hover

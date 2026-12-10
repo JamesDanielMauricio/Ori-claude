@@ -20,3 +20,14 @@ export const CELL_TONE = {
 // corrected in and in a read-only total, on both presentations of the grid.
 export const UNSAVED_BOX = "border-dashed border-accent bg-accent-soft text-accent";
 export const UNSAVED_TITLE = "עדיין לא נשמר";
+
+// A זמין of 0 on a line that had stock: everything is arranged (see
+// matrix-data.ts's isFullyArranged). A green a step stronger than
+// accent-soft, which already traces the focused row in the same frozen
+// column, and opaque (mixed into the surface) because the frozen panes have
+// the customer columns scrolling underneath them. The ink is the darker
+// quantity green, which holds over 6:1 on this fill.
+export const DONE_FILL =
+  "bg-[color-mix(in_oklab,var(--color-accent-bright)_16%,var(--color-surface))]";
+export const DONE_INK = "text-quantity";
+export const DONE_TITLE = "הכול סודר — לא נותר זמין";

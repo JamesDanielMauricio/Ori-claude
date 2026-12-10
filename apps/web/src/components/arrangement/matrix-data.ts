@@ -525,6 +525,19 @@ export function buildMatrix({
   return { columns, rows };
 }
 
+/**
+ * Every pallet of the line is arranged: it had supply and זמין is down to 0
+ * (client feedback, 10 December 2026: shown green). A line that never had
+ * stock is not "done" — it had nothing to give — and a negative זמין is an
+ * over-commitment, shown as an error instead. `available` is already rounded
+ * (roundPallets), so the comparison is exact.
+ */
+export function isFullyArranged(
+  row: Pick<MatrixProductRow | MatrixGrowerRow, "inStock" | "leftover" | "available">,
+): boolean {
+  return row.inStock + row.leftover > 0 && row.available === 0;
+}
+
 /** The optional זמין sort: ascending, descending, or none (catalog order). */
 export type AvailableSort = "asc" | "desc" | null;
 
