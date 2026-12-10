@@ -209,7 +209,12 @@ function openChannel() {
     // date, and are re-read the moment the tab is shown again
     // (lib/refresh-on-return.ts, and React Query's own refetch-on-focus).
     const hidden = document.visibilityState === "hidden";
-    void queryClient.invalidateQueries({ refetchType: hidden ? "none" : "active" });
+    void queryClient.invalidateQueries({
+      refetchType: hidden ? "none" : "active",
+      // A query can opt out with `meta: { liveRefresh: false }` when nothing
+      // a change can touch is in it (shopQueries.orderStats: closed days).
+      predicate: (query) => query.meta?.liveRefresh !== false,
+    });
   }
 
   createClient()

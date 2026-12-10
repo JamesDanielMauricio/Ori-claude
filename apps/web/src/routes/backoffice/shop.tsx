@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { OrderStatsSection } from "@/components/shop/order-stats-section";
 import { StatusPill } from "@/components/ui/card";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
@@ -116,7 +117,9 @@ export default function ShopManagementPage() {
                 indefinitely, with no error, no retry, and no way to tell it
                 from a slow network. */}
             <MetricCard
-              label="ליקוטים שנשלחו"
+              // Growers whose pick is in = the growers trading today (client
+              // wording, 10 December 2026).
+              label="מגדלים פעילים היום"
               value={metricsQuery.data?.picksSubmitted ?? null}
               total={metricsQuery.data?.picksTotal ?? null}
               failed={metricsQuery.isError}
@@ -142,6 +145,9 @@ export default function ShopManagementPage() {
           </section>
         </div>
       )}
+
+      {/* Shown with or without an open day: it is about closed days. */}
+      <OrderStatsSection beforeDate={day?.trade_date ?? null} enabled={!dayView.isLoading} />
     </div>
   );
 }

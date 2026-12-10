@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import { computeOrderStats, STATS_WINDOW_DAYS, type OrderStats } from "@/lib/order-stats";
 import { createClient } from "@/lib/supabase/client";
 
 // Server reads behind the Shop screen and the sidebar's business-day panel,
@@ -11,7 +12,12 @@ export const shopPanelKeys = {
   all: ["shop-panel"] as const,
   metrics: (dayId: string | undefined) => ["shop-panel", "metrics", dayId] as const,
   notificationSettings: ["shop-panel", "notification-settings"] as const,
+  orderStats: (beforeDate: string | null) => ["shop-panel", "order-stats", beforeDate] as const,
 };
+
+// PostgREST answers at most this many rows per request (Supabase's max_rows),
+// so longer reads go page by page.
+const PAGE_SIZE = 1000;
 
 export const businessDayPanelKeys = {
   all: ["business-day-panel"] as const,
@@ -95,6 +101,68 @@ export const shopQueries = {
           .single();
         if (error) throw error;
         return data;
+      },
+    });
+  },
+  // The 30-business-day order statistics (lib/order-stats.ts): the last 30
+  // closed trading days before `beforeDate` (the day the screen shows; null
+  // with no day = the latest 30), and every order line of more than 0
+  // pallets on them with what was arranged against it.
+  //
+  // Closed days never change, so this opts out of the live refresh that
+  // re-reads every query on every change anywhere (lib/live-updates.ts): it
+  // would download the whole window again each time a customer typed an
+  // order. The key moves with the shown day, so a day closing, or a date
+  // picked in the sidebar, still reads afresh.
+  orderStats(beforeDate: string | null, enabled = true) {
+    return queryOptions({
+      queryKey: shopPanelKeys.orderStats(beforeDate),
+      enabled,
+      staleTime: 10 * 60 * 1000,
+      meta: { liveRefresh: false },
+      queryFn: async (): Promise<OrderStats> => {
+        const supabase = createClient();
+        let daysQuery = supabase
+          .from("trading_days")
+          .select("id, trade_date")
+          .eq("phase", "closed")
+          .order("trade_date", { ascending: false })
+          .limit(STATS_WINDOW_DAYS);
+        if (beforeDate) daysQuery = daysQuery.lt("trade_date", beforeDate);
+        const { data: days, error: daysError } = await daysQuery;
+        if (daysError) throw daysError;
+        if (days.length === 0) return computeOrderStats([], []);
+
+        const dayIds = days.map((day) => day.id);
+        const lines: Parameters<typeof computeOrderStats>[1][number][] = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error } = await supabase
+            .from("daily_order_products")
+            .select(
+              "id, pallets_ordered, daily_orders!inner(trading_day_id, customer_company_id, companies(name)), arrangement_records(quantity_pallets)",
+            )
+            .in("daily_orders.trading_day_id", dayIds)
+            .gt("pallets_ordered", 0)
+            // A stable order, or rows can repeat or go missing between pages.
+            .order("id")
+            .range(from, from + PAGE_SIZE - 1);
+          if (error) throw error;
+          for (const row of data) {
+            const order = row.daily_orders;
+            lines.push({
+              dayId: order.trading_day_id,
+              customerId: order.customer_company_id,
+              customerName: order.companies?.name ?? "—",
+              ordered: Number(row.pallets_ordered),
+              received: row.arrangement_records.reduce(
+                (sum, record) => sum + Number(record.quantity_pallets),
+                0,
+              ),
+            });
+          }
+          if (data.length < PAGE_SIZE) break;
+        }
+        return computeOrderStats(days, lines);
       },
     });
   },
