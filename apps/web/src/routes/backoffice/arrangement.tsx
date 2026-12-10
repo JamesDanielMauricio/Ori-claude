@@ -580,36 +580,16 @@ export default function ArrangementPage() {
           // "a past day that happens to render the same shape."
           !dayView.isLive ? (
             <StatusPill tone="warning">צפייה בעבר — לא ניתן לערוך</StatusPill>
+          ) : !editable ? (
+            <StatusPill>הסידור נסגר — לקריאה בלבד</StatusPill>
           ) : undefined
         }
       />
 
-      {/* Day phase and arrangement status are the two facts that decide
-          whether "סגור סידור" is even available, so they get their own strip
-          and their own semantics rather than being a grey run-on sentence
-          under the title. */}
-      <div className="animate-rise-in flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-5 py-4 shadow-card ring-1 ring-inset ring-border/70">
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
-            שלב יום
-          </span>
-          <StatusPill tone={boardDay.phase === "shop_closed" ? "warning" : "accent"} dot>
-            {PHASE_LABEL[boardDay.phase]}
-          </StatusPill>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
-            סטטוס סידור
-          </span>
-          <StatusPill tone={editable ? "accent" : "neutral"} dot>
-            {editable ? "פתוח" : "סגור"}
-          </StatusPill>
-        </div>
-        {!editable && (
-          <p className="text-xs text-ink-muted">הסידור נסגר — הרשומות מוצגות לקריאה בלבד.</p>
-        )}
-      </div>
-
+      {/* The day phase and arrangement status used to have a strip of their
+          own here. They moved to the sidebar's BusinessDayPanel (client
+          feedback, 10 December 2026), beside the day's date and the buttons
+          they decide, so the board's data starts right under the title. */}
       <ProductStrip
         product={selectedProduct}
         selected={selectedPickLine}
@@ -754,13 +734,6 @@ export default function ArrangementPage() {
     </div>
   );
 }
-
-const PHASE_LABEL: Record<ArrangementDay["phase"], string> = {
-  initiated: "פתיחת יום",
-  shop_open: "חנות פתוחה",
-  shop_closed: "חנות סגורה",
-  closed: "סגור",
-};
 
 interface RpcError {
   code?: string;

@@ -13,6 +13,7 @@ import { useReducer, useState } from "react";
 
 import { checkboxClassName } from "@/components/reference-data/form-field";
 import { Button } from "@/components/ui/button";
+import { StatusPill, type StatusTone } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,6 +27,7 @@ import {
   useOpenTradingDay,
   useSelectedTradingDay,
   useTradingDaysInRange,
+  useTradingDayView,
 } from "@/lib/trading-day-view";
 
 import { TradingDayCalendarPicker, TradingDayMonthGrid } from "./trading-day-calendar-picker";
@@ -93,6 +95,10 @@ export function BusinessDayPanel() {
   // would offer to "go back" to somewhere already being shown — hide it
   // rather than leave a no-op affordance on screen.
   const isViewingPinnedDate = selectedDate !== null && selectedDate !== day?.trade_date;
+  // The day the screens are showing (the pinned date's day, or the live
+  // one), for the status lines under the picker. Not `day`: those lines
+  // describe the date the picker shows, which is not always the live day.
+  const viewedDay = useTradingDayView().day;
 
   // Read-only display of the flag once the shop is already open — this
   // panel doesn't add a way to change it after the fact; it is only ever set
@@ -386,6 +392,33 @@ export function BusinessDayPanel() {
         </button>
       )}
 
+      {/* The shown day's phase and its arrangement's status. They sat in a
+          strip of their own at the top of the arrangement screen until the
+          client asked for them here, beside the date and the buttons they
+          decide (10 December 2026). The arrangement closes in the same
+          transaction that closes the day (close_arrangement), so its status
+          follows from the phase. */}
+      {viewedDay && (
+        <dl className="flex flex-col gap-1.5 px-1 py-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-xs font-semibold text-ink-subtle">שלב יום</dt>
+            <dd>
+              <StatusPill tone={DAY_PHASE_TONE[viewedDay.phase]} dot>
+                {DAY_PHASE_LABEL[viewedDay.phase]}
+              </StatusPill>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-xs font-semibold text-ink-subtle">סטטוס סידור</dt>
+            <dd>
+              <StatusPill tone={viewedDay.phase === "closed" ? "neutral" : "accent"} dot>
+                {viewedDay.phase === "closed" ? "סגור" : "פתוח"}
+              </StatusPill>
+            </dd>
+          </div>
+        </dl>
+      )}
+
       {phase !== undefined && (
         <Button
           variant="secondary"
@@ -590,6 +623,20 @@ function ConfirmBody({
     </div>
   );
 }
+
+const DAY_PHASE_LABEL: Record<TradingDayView["phase"], string> = {
+  initiated: "פתיחת יום",
+  shop_open: "חנות פתוחה",
+  shop_closed: "חנות סגורה",
+  closed: "סגור",
+};
+
+const DAY_PHASE_TONE: Record<TradingDayView["phase"], StatusTone> = {
+  initiated: "accent",
+  shop_open: "accent",
+  shop_closed: "warning",
+  closed: "neutral",
+};
 
 const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("he-IL", { dateStyle: "short" });
 // Without the weekday: "30 בספטמבר 2026". The full style starts with "יום …",
