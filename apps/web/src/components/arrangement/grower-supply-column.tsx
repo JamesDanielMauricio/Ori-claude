@@ -412,11 +412,17 @@ function GrowerFamilyBlock({
       <ul className="border-t border-border/70">
         {family.lines.map((line) => {
           const isSelected = selection?.pickLineId === line.pickLineId;
+          // Every pallet this line has is spoken for, so the distributor can
+          // skip it (client feedback, 10 December 2026). The epsilon absorbs
+          // float sums of one-decimal quantities.
+          const supply = line.picked + line.leftover;
+          const isDone = supply > 0 && line.allocated >= supply - 1e-9;
           return (
             <li key={line.pickLineId} className="border-b border-border/60 last:border-b-0">
               <button
                 type="button"
                 aria-pressed={isSelected}
+                title={isDone ? "הושלם — כל המשטחים סודרו" : undefined}
                 onClick={() =>
                   onSelect({
                     pickLineId: line.pickLineId,
@@ -429,9 +435,13 @@ function GrowerFamilyBlock({
                   // than only a colour: the customer list opposite is read
                   // with this one in peripheral vision, so the match needs a
                   // shape.
+                  // A done line is tinted light green; selected keeps its own
+                  // band and edge bar on top of that.
                   isSelected
                     ? "bg-accent-soft/60 shadow-[inset_3px_0_0_var(--color-accent)]"
-                    : "hover:bg-surface-muted/70"
+                    : isDone
+                      ? "bg-accent-soft hover:bg-accent-soft/70"
+                      : "hover:bg-surface-muted/70"
                 }`}
               >
                 <span className="flex items-baseline justify-between gap-3">
