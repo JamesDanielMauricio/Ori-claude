@@ -435,12 +435,14 @@ function GrowerFamilyBlock({
                   // than only a colour: the customer list opposite is read
                   // with this one in peripheral vision, so the match needs a
                   // shape.
-                  // A done line is tinted light green; selected keeps its own
-                  // band and edge bar on top of that.
+                  // A done line gets a light green tint a step under the
+                  // selected one, so the selected line stays the strongest
+                  // mark on the column; the check by its numbers says "done"
+                  // without relying on the colour.
                   isSelected
                     ? "bg-accent-soft/60 shadow-[inset_3px_0_0_var(--color-accent)]"
                     : isDone
-                      ? "bg-accent-soft hover:bg-accent-soft/70"
+                      ? "bg-accent-soft/45 hover:bg-accent-soft/70"
                       : "hover:bg-surface-muted/70"
                 }`}
               >
@@ -463,13 +465,21 @@ function GrowerFamilyBlock({
                       this line can be arranged against (see
                       check_arrangement_allocation). The per-field breakdown
                       lives in the pick editor behind the pencil above. */}
-                  <span className="shrink-0 text-xs tabular-nums" dir="ltr">
-                    <span className={line.allocated > 0 ? "text-accent" : "text-ink-subtle"}>
-                      {formatPallets(line.allocated)}
-                    </span>
-                    <span className="text-ink-subtle"> / </span>
-                    <span className="font-semibold text-ink">
-                      {formatPallets(line.picked + line.leftover)}
+                  <span className="flex shrink-0 items-baseline gap-1" dir="ltr">
+                    {isDone && (
+                      <>
+                        <Icon name="check" className="h-3.5 w-3.5 self-center text-accent" />
+                        <span className="sr-only">הושלם</span>
+                      </>
+                    )}
+                    <span className="text-xs tabular-nums">
+                      <span className={line.allocated > 0 ? "text-accent" : "text-ink-subtle"}>
+                        {formatPallets(line.allocated)}
+                      </span>
+                      <span className="text-ink-subtle"> / </span>
+                      <span className="font-semibold text-ink">
+                        {formatPallets(line.picked + line.leftover)}
+                      </span>
                     </span>
                   </span>
                 </span>
