@@ -513,6 +513,52 @@ describe("splitCustomersByVariety", () => {
     expect(ids(split.family)).toEqual([]);
   });
 
+  // A line at 0 pallets exists when the office gave the customer pallets with
+  // + and ✓, or the customer removed a product that had pallets arranged —
+  // and it stays behind, empty, when the office later clears those pallets.
+  // Only the empty one is not "ordered another variety of the family"
+  // (James, 2026-12-13).
+  it("counts a 0-pallet line of the family only while it has pallets arranged", () => {
+    const zeroLine = (customerId: string) => ({
+      id: `order-${customerId}`,
+      customer_company_id: customerId,
+      status: "open",
+      daily_order_products: [
+        {
+          id: `line-${customerId}`,
+          daily_order_id: `order-${customerId}`,
+          product_variety_id: lemon72.id,
+          pallets_ordered: 0,
+          comment: null,
+          product_varieties: lemon72,
+        },
+      ],
+    });
+    const board = buildBoard({
+      picks: [],
+      orders: [order("c-sibling", [lemon72]), zeroLine("c-arranged"), zeroLine("c-empty")],
+      records: [
+        {
+          id: "record-1",
+          daily_pick_product_id: "pick-line-1",
+          daily_order_product_id: "line-c-arranged",
+          customer_company_id: "c-arranged",
+          quantity_pallets: 2,
+          price: null,
+          price_type: null,
+        },
+      ],
+      companies: [
+        { id: "c-sibling", name: "א לימון 72", default_pickup_time: null },
+        { id: "c-arranged", name: "ב קיבל בלי הזמנה", default_pickup_time: null },
+        { id: "c-empty", name: "ג שורה ריקה", default_pickup_time: null },
+      ],
+    }).customers;
+    const split = splitCustomersByVariety(board, lemon100.id, none, "family-lemon");
+    expect(ids(split.family)).toEqual(["c-sibling", "c-arranged"]);
+    expect(ids(split.other)).toEqual(["c-empty"]);
+  });
+
   it("has no middle group when the selected family is not known", () => {
     const split = splitCustomersByVariety(customers, lemon100.id, none, null);
     expect(ids(split.family)).toEqual([]);
