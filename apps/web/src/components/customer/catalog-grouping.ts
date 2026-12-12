@@ -84,10 +84,54 @@ export function groupCatalogByFamily(rows: CatalogRow[]): FamilyGroup[] {
 // the sort off the draft would move a row to band one the moment its first
 // digit was typed — reordering the list under the person still filling it
 // in is worse than the unordered list this function replaces.
-export function groupCatalogForBrowsing(rows: CatalogRow[]): FamilyGroup[] {
+//
+// `usage` (variety id → this customer's average pallets a day over the 30
+// days before the order's day, from order-usage.ts) puts what they order
+// most at the top, so they don't scroll the whole shop: inside each band
+// families go by their varieties' summed average, high→low, and varieties
+// inside a family by their own. A family or variety with no history keeps
+// its alphabetical place below the ones that have some — every sort here is
+// stable over the A→Z input. A history entry for a variety missing from
+// `rows` matches nothing and is ignored. Like the band, the history is
+// fixed for the screen's life (the editor takes its first answer only), so it
+// never moves rows mid-typing.
+//
+// `seen` (every row this screen has shown, by variety id — the editor's
+// knownRows) keeps a family's score steady while the shop changes under the
+// customer: when other customers buy the rest of a variety, the live update
+// drops it from `rows`, and scoring the family over `rows` alone would send
+// it several places down mid-order. Its row stays gone; only its history
+// still counts for its family.
+export function groupCatalogForBrowsing(
+  rows: CatalogRow[],
+  usage?: ReadonlyMap<string, number>,
+  seen?: ReadonlyMap<string, CatalogRow>,
+): FamilyGroup[] {
   const groups = groupCatalogByFamily(rows);
   const hasOrder = (group: FamilyGroup) => group.varieties.some((row) => row.pallets_ordered > 0);
-  return [...groups].sort((a, b) => Number(hasOrder(b)) - Number(hasOrder(a)));
+  if (!usage || usage.size === 0) {
+    return [...groups].sort((a, b) => Number(hasOrder(b)) - Number(hasOrder(a)));
+  }
+  const varietyUsage = (row: CatalogRow) => usage.get(row.variety_id) ?? 0;
+  const familyVarieties = new Map<string, Set<string>>();
+  for (const row of [...rows, ...(seen?.values() ?? [])]) {
+    const ids = familyVarieties.get(row.family_id) ?? new Set<string>();
+    ids.add(row.variety_id);
+    familyVarieties.set(row.family_id, ids);
+  }
+  const familyUsage = (familyId: string) =>
+    [...(familyVarieties.get(familyId) ?? [])].reduce((sum, id) => sum + (usage.get(id) ?? 0), 0);
+  const ranked = groups.map((group) => ({
+    group: {
+      ...group,
+      varieties: [...group.varieties].sort((a, b) => varietyUsage(b) - varietyUsage(a)),
+    },
+    hasOrder: hasOrder(group),
+    usage: familyUsage(group.familyId),
+  }));
+  return ranked
+    .sort((a, b) => Number(b.hasOrder) - Number(a.hasOrder) || b.usage - a.usage)
+    .map((entry) => entry.group);
 }
 
 // A product's price as the shop shows it, by its price type (migration

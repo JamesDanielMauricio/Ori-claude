@@ -42,6 +42,7 @@ import {
   type DraftLine,
 } from "./order-draft";
 import { OrderProductList, type OrderFamilyRow } from "./order-product-list";
+import { settleUsage, USAGE_WAIT_MS, type SettledUsage } from "./order-usage";
 import {
   clearPreferredGrower,
   initialGrowerChoice,
@@ -156,6 +157,30 @@ function OrderLinesEditorBody({
 
   const catalogQuery = useQuery(catalogOptions);
 
+  // What this customer ordered most over the last 30 days, listed first
+  // (groupCatalogForBrowsing). The list takes ONE answer for the screen's
+  // life (settleUsage): the history, or the plain order when the read fails
+  // or is still out USAGE_WAIT_MS after the catalog arrived. The list waits
+  // for that answer below, so it never reorders under someone already typing,
+  // and once it has it the read is switched off, so a return to the tab
+  // (which re-reads every query) neither brings the skeleton back nor moves
+  // a row.
+  const [settledUsage, setSettledUsage] = useState<SettledUsage>(null);
+  const [usageWaitOver, setUsageWaitOver] = useState(false);
+  const usageQuery = useQuery({
+    ...customerQueries.orderUsage(tradingDayId, tradeDate, customerCompanyId),
+    enabled: settledUsage === null,
+  });
+  const nextUsage = settleUsage(settledUsage, usageQuery, usageWaitOver);
+  // React's pattern for state that follows a value (see lib/providers.tsx):
+  // it re-renders straight away with the settled answer.
+  if (nextUsage !== settledUsage) setSettledUsage(nextUsage);
+  useEffect(() => {
+    if (settledUsage !== null || catalogQuery.isLoading) return;
+    const timer = setTimeout(() => setUsageWaitOver(true), USAGE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [settledUsage, catalogQuery.isLoading]);
+
   // Workbook Task 36: the varieties two or more growers have in stock today,
   // with those growers' names — what the "מגדל מועדף" button offers (migration
   // 0095). Same host rules as the catalog, so בשם לקוח and the board's pencil
@@ -238,7 +263,7 @@ function OrderLinesEditorBody({
 
   const families: OrderFamilyRow[] = useMemo(
     () =>
-      groupCatalogForBrowsing(orderRows).map((family) => ({
+      groupCatalogForBrowsing(orderRows, settledUsage?.usage, knownRows).map((family) => ({
         familyId: family.familyId,
         familyName: family.familyName,
         imageUrl: family.imageUrl,
@@ -265,7 +290,7 @@ function OrderLinesEditorBody({
           };
         }),
       })),
-    [orderRows, draft, showsLimit, growersByVariety],
+    [orderRows, settledUsage, knownRows, draft, showsLimit, growersByVariety],
   );
 
   // How many varieties this draft actually asks for. Shown in the pinned
@@ -499,7 +524,8 @@ function OrderLinesEditorBody({
     submitMutation.mutate(undefined, { onSettled: () => setSubmitting(false) });
   }
 
-  if (catalogQuery.isLoading) {
+  // A failed catalog skips the wait: its error below is the whole screen.
+  if (catalogQuery.isLoading || (settledUsage === null && catalogQuery.data !== undefined)) {
     return (
       <div className="space-y-3">
         <Skeleton className="h-10 w-full" />

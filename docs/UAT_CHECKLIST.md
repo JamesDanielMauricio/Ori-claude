@@ -130,6 +130,14 @@ here.
 - [ ] A customer sees today's orderable catalog grouped by product family; a variety with no
       picking across all growers (pallets picked + leftover = 0) does not appear, but its family still
       shows if a sibling variety in that family has picking.
+- [ ] The list puts what this customer orders most at the top: families already in today's order
+      first, then families they ordered in the 30 days before the day, the highest average pallets a
+      day first, then the rest A→Z; inside a family, varieties go the same way. Same order on the
+      customer's own screen, on בשם לקוח and in the customer pencil on `/backoffice/arrangement`.
+      No numbers are shown. Typing a quantity, another customer's order arriving live (even one
+      that sells out a product of theirs), or coming back to the tab does not move the list. A
+      customer with no orders in those 30 days sees the old order, and so does anyone whose
+      history takes more than 2 seconds to load; the list still shows.
 - [ ] Leftover counts as picking: a variety with 0 pallets picked but some leftover appears. A
       variety that has picking at only one of two growers appears once, not twice.
 - [ ] An overbooking allowance alone does not put a product in the shop: a variety with 0 picked, 0

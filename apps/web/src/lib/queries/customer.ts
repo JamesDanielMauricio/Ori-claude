@@ -2,6 +2,7 @@ import { orderableCatalogInputSchema, toOrderableCatalogRpcArgs } from "@ori/dom
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import type { CatalogRow } from "@/components/customer/catalog-grouping";
+import { readOrderUsage } from "@/components/customer/order-usage";
 import { growersByVariety } from "@/components/customer/preferred-grower";
 import { createClient } from "@/lib/supabase/client";
 
@@ -108,6 +109,28 @@ export const customerQueries = {
         if (error) throw error;
         return growersByVariety(data);
       },
+    });
+  },
+
+  // What this customer ordered most over the 30 days before the day
+  // (order-usage.ts), which the order editor lists first. Variety id →
+  // average pallets a day.
+  //
+  // Past days don't change while a screen is open, so this is read once:
+  // kept out of the live refresh (lib/live-updates.ts), which would re-read
+  // a month of lines on every change anywhere, and switched off by the
+  // editor once it has its answer, so a return to the tab doesn't re-read it
+  // either. And never retried: the list waits for this read (at most
+  // USAGE_WAIT_MS after the catalog), and when it fails the list shows at
+  // once in the plain order rather than waiting through retries — the
+  // ranking is a convenience, never a reason to hold up an order.
+  orderUsage(tradingDayId: string, tradeDate?: string, customerCompanyId?: string) {
+    return queryOptions({
+      queryKey: ["customer", "order-usage", tradingDayId, customerCompanyId ?? "self"],
+      queryFn: () => readOrderUsage(createClient(), { tradingDayId, tradeDate, customerCompanyId }),
+      meta: { liveRefresh: false },
+      retry: false,
+      staleTime: 5 * 60 * 1000,
     });
   },
 
