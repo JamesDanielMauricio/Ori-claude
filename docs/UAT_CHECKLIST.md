@@ -94,7 +94,9 @@ here.
       the customers come in three groups: first those who ordered טרפק; then, under a dashed
       "הזמינו זן אחר של קיווי ירוק" line, those who ordered another קיווי ירוק and not טרפק (each with
       + to offer them טרפק); then, under a dashed "לא הזמינו קיווי ירוק" line, everyone else. If no one
-      ordered another variety of the family, the middle line and group are not there.
+      ordered another variety of the family, the middle line and group are not there. A customer
+      given pallets of another קיווי ירוק with + and ✓ (an order line at 0 pallets) is in the middle
+      group; once those pallets are cleared to 0 again, they move down to "לא הזמינו קיווי ירוק".
 - [ ] On `/backoffice/arrangement`, with a product chosen, a "חיפוש לקוח…" box sits right under the
       first dashed line below the customers who ordered it. Typing in it narrows both groups below
       that line (those above it always stay), and the לקוחות count reads "X מתוך Y"; with no match it says

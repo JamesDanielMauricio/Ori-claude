@@ -871,6 +871,17 @@ export interface CustomerSplit {
   other: CustomerDemand[];
 }
 
+// Whether an order line puts its customer in the middle group for `familyId`
+// (James, 2026-12-13). A line at 0 pallets exists in two ways — the office
+// gave the customer pallets with + and ✓, or the customer removed a product
+// that already had pallets arranged (submit_order zeroes such a line rather
+// than delete the arrangement with it) — and either way it counts while those
+// pallets are still arranged. Once the office clears them the empty line
+// stays behind until the customer's next save, and it no longer counts.
+function countsForFamily(line: CustomerOrderLine, familyId: string): boolean {
+  return line.familyId === familyId && (line.ordered > 0 || line.allocated > 0);
+}
+
 /**
  * The board's three-section customer list.
  *
@@ -884,7 +895,9 @@ export interface CustomerSplit {
  * customers who ordered another variety of the same family — someone who
  * ordered one kiwi is the likeliest taker for another kiwi — then everyone
  * else. `familyId` is the selected variety's family; null leaves the middle
- * group empty, so the board falls back to two groups.
+ * group empty, so the board falls back to two groups. A line of that family
+ * counts while it asks for pallets or has pallets arranged against it
+ * (countsForFamily).
  *
  * `promoted` holds customers the distributor has moved up with the + button
  * but not yet saved an allocation for. They deliberately have no order line
@@ -915,7 +928,7 @@ export function splitCustomersByVariety(
   for (const customer of customers) {
     const hasLine = customer.lines.some((line) => line.varietyId === varietyId);
     if (hasLine || promoted.has(customer.customerId)) ordering.push(customer);
-    else if (familyId && customer.lines.some((line) => line.familyId === familyId)) {
+    else if (familyId && customer.lines.some((line) => countsForFamily(line, familyId))) {
       family.push(customer);
     } else other.push(customer);
   }
