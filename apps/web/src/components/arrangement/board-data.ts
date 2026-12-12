@@ -295,6 +295,10 @@ export interface CustomerOrderLine {
   orderLineId: string;
   varietyId: string;
   varietyName: string;
+  /** The variety's product family — what puts a customer in the board's
+   * middle group, "ordered another variety of the same family"
+   * (splitCustomersByVariety). Matched by id: two families may share a name. */
+  familyId: string;
   familyName: string;
   ordered: number;
   /**
@@ -620,6 +624,7 @@ export function buildBoard({
           orderLineId: line.id,
           varietyId: variety.id,
           varietyName: formatVarietyName(variety.name, variety.sizes),
+          familyId: variety.family_id,
           familyName: variety.product_families?.name ?? "",
           ordered: lineOrdered,
           previousOrdered:
@@ -742,9 +747,9 @@ export function growerMatchesSearch(grower: Pick<GrowerSupply, "growerName">, se
 }
 
 /**
- * The customers board's חיפוש לקוח… box, under the "לא הזמינו את המוצר
- * הנבחר" rule (James, 2026-12-06). It narrows only the customers below that
- * rule; see CustomerDemandBoard.
+ * The customers board's חיפוש לקוח… box, under its first dashed rule (James,
+ * 2026-12-06). It narrows only the customers below that rule; see
+ * CustomerDemandBoard.
  */
 export function customerMatchesSearch(customer: Pick<CustomerDemand, "customerName">, search: string): boolean {
   return nameMatchesSearch(customer.customerName, search);
@@ -857,20 +862,29 @@ export function allocationFor(
 }
 
 export interface CustomerSplit {
-  /** Above the dashed rule: customers with a line for the selected variety. */
+  /** Above the first dashed rule: customers with a line for the selected variety. */
   ordering: CustomerDemand[];
-  /** Below it: everyone else trading today. */
+  /** Between the two rules: no line for the selected variety, but a line for
+   * another variety of its family. */
+  family: CustomerDemand[];
+  /** Below the last rule: everyone else trading today. */
   other: CustomerDemand[];
 }
 
 /**
- * The board's two-section customer list.
+ * The board's three-section customer list.
  *
  * The split is the reference design's dashed separator, and it is what makes
  * the screen a working surface rather than a report: with one grower's
  * product selected, the top group is "who asked for this" — the allocations
- * to settle right now — and the bottom is "who else is here today", the
+ * to settle right now — and the rest is "who else is here today", the
  * people surplus can be pushed to.
+ *
+ * The rest is split once more (client via James, 2026-12-12): first the
+ * customers who ordered another variety of the same family — someone who
+ * ordered one kiwi is the likeliest taker for another kiwi — then everyone
+ * else. `familyId` is the selected variety's family; null leaves the middle
+ * group empty, so the board falls back to two groups.
  *
  * `promoted` holds customers the distributor has moved up with the + button
  * but not yet saved an allocation for. They deliberately have no order line
@@ -882,20 +896,28 @@ export function splitCustomersByVariety(
   customers: CustomerDemand[],
   varietyId: string | null,
   promoted: ReadonlySet<string>,
+  familyId: string | null,
 ): CustomerSplit {
   // With nothing selected there is no second group to be in, and a customer
   // who ordered nothing has nothing to show — so the undivided list is the
   // people who actually placed an order. They come back the moment a product
   // is selected and the lower half acquires a purpose.
   if (!varietyId) {
-    return { ordering: customers.filter((customer) => customer.lines.length > 0), other: [] };
+    return {
+      ordering: customers.filter((customer) => customer.lines.length > 0),
+      family: [],
+      other: [],
+    };
   }
   const ordering: CustomerDemand[] = [];
+  const family: CustomerDemand[] = [];
   const other: CustomerDemand[] = [];
   for (const customer of customers) {
     const hasLine = customer.lines.some((line) => line.varietyId === varietyId);
     if (hasLine || promoted.has(customer.customerId)) ordering.push(customer);
-    else other.push(customer);
+    else if (familyId && customer.lines.some((line) => line.familyId === familyId)) {
+      family.push(customer);
+    } else other.push(customer);
   }
-  return { ordering, other };
+  return { ordering, family, other };
 }

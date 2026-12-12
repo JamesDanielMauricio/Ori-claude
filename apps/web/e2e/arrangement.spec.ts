@@ -168,8 +168,9 @@ test.describe("Backoffice — arrangement workspace", () => {
     await expect(page.getByRole("group", { name: "נותר" })).toContainText("10");
 
     // The dashed rule, with the customer who ordered above it and the one
-    // who did not below.
-    await expect(page.getByText("לא הזמינו את המוצר הנבחר")).toBeVisible();
+    // who did not below. It names the product's family; this fixture's family
+    // has no other variety, so there is no middle group ("הזמינו זן אחר של…").
+    await expect(page.getByText(`לא הזמינו ${grower.familyName}`, { exact: true })).toBeVisible();
 
     // --- The arrangement matrix (סידור לפי מוצרים) ---
     // Products down the side, customers across the top, reached from
