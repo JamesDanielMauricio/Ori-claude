@@ -21,16 +21,18 @@ import {
 import { SearchBox } from "./search-box";
 
 // The reference design's left-hand area: every customer's order as its own
-// card, split by a dashed rule into those who ordered the selected product
+// card, split by dashed rules into those who ordered the selected product
 // and those who did not.
 //
 // That split is the screen's working method. With one grower's pick line
-// selected in the column opposite, the group above the rule is the work in
-// front of you — each of those customers asked for this product, and each
-// gets a quantity box and a ✓ to commit pallets off that line. The group
-// below is everyone else trading today: they didn't ask for it, but if the
-// grower brought more than the orders cover, the + button moves one of them
-// up and offers them some.
+// selected in the column opposite, the group above the first rule is the
+// work in front of you — each of those customers asked for this product, and
+// each gets a quantity box and a ✓ to commit pallets off that line. Below it
+// is everyone else trading today: they didn't ask for it, but if the grower
+// brought more than the orders cover, the + button moves one of them up and
+// offers them some. Those who ordered another variety of the same family come
+// first, under their own rule (client via James, 2026-12-12): someone who
+// ordered one kiwi is the likeliest taker for another.
 //
 // Nothing about + touches the database. A customer who is promoted and then
 // left alone has had nothing done to them; it is ✓ that writes, and only
@@ -102,35 +104,51 @@ export function CustomerDemandBoard({
   onSave: (patch: AllocationPatch) => Promise<boolean>;
   onDelete: (recordId: string) => void;
   /**
-   * The text in the חיפוש לקוח… box under the "לא הזמינו את המוצר הנבחר" rule
-   * (James, 2026-12-06), held by the screen: narrows the customers below the
-   * rule to those whose name contains it (customerMatchesSearch). The ones
-   * above the rule are never hidden.
+   * The text in the חיפוש לקוח… box under the first dashed rule (James,
+   * 2026-12-06), held by the screen: narrows the customers below that rule —
+   * the family's middle group and everyone else — to those whose name
+   * contains it (customerMatchesSearch). The ones above it are never hidden.
    */
   search: string;
   onSearchChange: (search: string) => void;
 }) {
-  const { ordering, other } = splitCustomersByVariety(
+  const { ordering, family, other } = splitCustomersByVariety(
     customers,
     selection?.varietyId ?? null,
     promoted,
+    selected?.family.familyId ?? null,
   );
-  // Only the lower group is searched: it is the long one (everyone trading
-  // today), and the place a distributor goes to offer the product to someone.
+  // Only the lower groups are searched: they are the long part (everyone
+  // trading today), and the place a distributor goes to offer the product to
+  // someone. Both of them, so a customer in the middle group is found too
+  // rather than reported missing while on screen just above (James's pick,
+  // 2026-12-12).
+  const visibleFamily = family.filter((customer) => customerMatchesSearch(customer, search));
   const visibleOther = other.filter((customer) => customerMatchesSearch(customer, search));
+  const lowerCount = family.length + other.length;
+  const visibleLowerCount = visibleFamily.length + visibleOther.length;
   const searchText = search.trim();
-  // `other` is only ever filled while a product is selected, which is also the
-  // only time the box shows.
-  const narrowed = other.length > 0 && searchText !== "";
+  // The lower groups are only ever filled while a product is selected, which
+  // is also the only time the box shows.
+  const narrowed = lowerCount > 0 && searchText !== "";
   // Nothing below matches, but + has already moved up someone the search found
   // (James, 2026-12-06): say so, rather than "אין תוצאות", which read as if
   // that customer had gone. Someone above because they ordered the product was
   // never moved, so they don't count.
   const allFoundMovedUp =
-    visibleOther.length === 0 &&
+    visibleLowerCount === 0 &&
     ordering.some(
       (customer) => promoted.has(customer.customerId) && customerMatchesSearch(customer, search),
     );
+
+  // The rules' words. Each is one string, so a translated page gets it
+  // written in whole. The bottom rule names the family — nobody under it
+  // ordered anything from it — which the old "לא הזמינו את המוצר הנבחר" no
+  // longer told apart from the middle group. That old text stays only for
+  // a family without a name.
+  const familyName = selected?.family.familyName ?? "";
+  const familyRule = familyName ? `הזמינו זן אחר של ${familyName}` : "הזמינו זן אחר מאותה משפחה";
+  const otherRule = familyName ? `לא הזמינו ${familyName}` : "לא הזמינו את המוצר הנבחר";
 
   const shared = {
     selection,
@@ -164,13 +182,13 @@ export function CustomerDemandBoard({
             page still gets each new count written in whole. */}
         <span className="text-xs text-ink-muted">
           {narrowed
-            ? `${ordering.length + visibleOther.length} מתוך ${ordering.length + other.length}`
-            : ordering.length + other.length}
+            ? `${ordering.length + visibleLowerCount} מתוך ${ordering.length + lowerCount}`
+            : ordering.length + lowerCount}
         </span>
       </header>
 
       <div className="lg:min-h-0 lg:overflow-y-auto">
-        {ordering.length + other.length === 0 ? (
+        {ordering.length + lowerCount === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-ink-muted">אין ביקוש רשום עדיין.</p>
         ) : (
           <>
@@ -199,32 +217,19 @@ export function CustomerDemandBoard({
               )
             )}
 
-            {/* The reference's dashed rule. Dashed rather than solid on
-                purpose: a solid divider inside a card reads as "two cards",
-                and these are two halves of one list whose membership changes
-                every time the selection opposite does. */}
-            {selection && other.length > 0 && (
+            {/* The lower groups: the family's middle group under its own
+                rule, then everyone else under theirs. With no middle group
+                the first rule is the bottom one, as before it existed. */}
+            {selection && lowerCount > 0 && (
               <>
-                <div className="flex items-center gap-3 px-5 py-1">
-                  <span
-                    aria-hidden
-                    className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
-                  />
-                  <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-ink-subtle">
-                    לא הזמינו את המוצר הנבחר
-                  </span>
-                  <span
-                    aria-hidden
-                    className="h-0 flex-1 border-t-2 border-dashed border-border-strong"
-                  />
-                </div>
+                <DashedRule label={family.length > 0 ? familyRule : otherRule} />
 
-                {/* The name search (James, 2026-12-06): right under the rule,
-                    narrowing only the cards below it, so a distributor finds
-                    the customer to offer the product to without scrolling past
-                    everyone trading today. As wide as the board, lined up with
-                    the cards under it (James, 2026-12-07). Esc and the
-                    browser's × empty it (SearchBox). */}
+                {/* The name search (James, 2026-12-06): right under the first
+                    rule, narrowing both groups below it (never the one above),
+                    so a distributor finds the customer to offer the product to
+                    without scrolling past everyone trading today. As wide as
+                    the board, lined up with the cards under it (James,
+                    2026-12-07). Esc and the browser's × empty it (SearchBox). */}
                 <div className="px-4 pt-3">
                   <SearchBox
                     value={search}
@@ -234,7 +239,7 @@ export function CustomerDemandBoard({
                   />
                 </div>
 
-                {visibleOther.length === 0 ? (
+                {visibleLowerCount === 0 ? (
                   // One string in its own element, whichever of the two it is:
                   // it changes with every key typed, and a translated page
                   // must get it written in whole.
@@ -242,18 +247,21 @@ export function CustomerDemandBoard({
                     {allFoundMovedUp ? "כל מי שנמצא הועבר מעל הקו" : `אין תוצאות עבור "${searchText}"`}
                   </p>
                 ) : (
-                  <div className="grid gap-4 p-4 xl:grid-cols-2">
-                    {visibleOther.map((customer, index) => (
-                      <CustomerCard
-                        key={customer.customerId}
-                        {...shared}
-                        customer={customer}
-                        index={index}
-                        section="other"
-                        promoted={false}
-                      />
-                    ))}
-                  </div>
+                  <>
+                    {visibleFamily.length > 0 && (
+                      <LowerCards customers={visibleFamily} shared={shared} />
+                    )}
+                    {visibleOther.length > 0 && (
+                      <>
+                        {/* Only under a middle group: otherwise the first rule
+                            above already is this one. And only over cards — a
+                            search that leaves none here would have it head
+                            nothing. */}
+                        {family.length > 0 && <DashedRule label={otherRule} />}
+                        <LowerCards customers={visibleOther} shared={shared} />
+                      </>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -261,6 +269,53 @@ export function CustomerDemandBoard({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The reference's dashed rule. Dashed rather than solid on purpose: a solid
+ * divider inside a card reads as "two cards", and these are parts of one
+ * list whose membership changes every time the selection opposite does.
+ * `label` is one string, so a translated page gets it written in whole.
+ *
+ * The label carries the family's name, and real ones run to 23 characters
+ * ("פלפל אדום / כתום / צהוב"), so on a phone it wraps onto two lines rather
+ * than being cut off at the board's edge: it may shrink (`min-w-0`), and each
+ * dash keeps a short stub (`min-w-6`) so the line still reads as a rule.
+ */
+function DashedRule({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-3 px-5 py-1">
+      <span aria-hidden className="h-0 min-w-6 flex-1 border-t-2 border-dashed border-border-strong" />
+      <span className="min-w-0 text-center text-xs font-semibold tracking-[0.08em] text-balance text-ink-subtle">
+        {label}
+      </span>
+      <span aria-hidden className="h-0 min-w-6 flex-1 border-t-2 border-dashed border-border-strong" />
+    </div>
+  );
+}
+
+/** One lower group's cards: each gets the + that moves it above the first rule. */
+function LowerCards({
+  customers,
+  shared,
+}: {
+  customers: CustomerDemand[];
+  shared: Omit<CardProps, "customer" | "index" | "section" | "promoted">;
+}) {
+  return (
+    <div className="grid gap-4 p-4 xl:grid-cols-2">
+      {customers.map((customer, index) => (
+        <CustomerCard
+          key={customer.customerId}
+          {...shared}
+          customer={customer}
+          index={index}
+          section="other"
+          promoted={false}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -331,6 +386,7 @@ function CustomerCard({
           orderLineId: `pending:${customer.customerId}:${selection.varietyId}`,
           varietyId: selection.varietyId,
           varietyName: selected.line.varietyName,
+          familyId: selected.family.familyId,
           familyName: selected.family.familyName,
           ordered: 0,
           previousOrdered: null,

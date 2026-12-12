@@ -11,7 +11,9 @@ import {
   markSelected,
   OPTIMISTIC_RECORD_PREFIX,
   settleOptimisticRecord,
+  splitCustomersByVariety,
   type BoardCompany,
+  type BoardOrder,
   type BoardPick,
   type BoardRecord,
   type BoardVarietyRow,
@@ -434,8 +436,8 @@ describe("growerMatchesSearch", () => {
   });
 });
 
-// The box under the board's "לא הזמינו את המוצר הנבחר" rule (James,
-// 2026-12-06): the same rule as the growers box, on the customer's name.
+// The box under the board's first dashed rule (James, 2026-12-06): the same
+// rule as the growers box, on the customer's name.
 describe("customerMatchesSearch", () => {
   const named = (customerName: string) => ({ customerName });
 
@@ -451,5 +453,76 @@ describe("customerMatchesSearch", () => {
   it("matches everyone when the search is empty or only spaces", () => {
     expect(customerMatchesSearch(named("משק כהן"), "")).toBe(true);
     expect(customerMatchesSearch(named("משק כהן"), "   ")).toBe(true);
+  });
+});
+
+// The customers board's three groups (client via James, 2026-12-12): with
+// לימון 100 selected, first who ordered it, then who ordered another lemon,
+// then everyone else trading today.
+describe("splitCustomersByVariety", () => {
+  const order = (customerId: string, varieties: BoardVarietyRow[]): BoardOrder => ({
+    id: `order-${customerId}`,
+    customer_company_id: customerId,
+    status: "open",
+    daily_order_products: varieties.map((v, index) => ({
+      id: `line-${customerId}-${index}`,
+      daily_order_id: `order-${customerId}`,
+      product_variety_id: v.id,
+      pallets_ordered: 1,
+      comment: null,
+      product_varieties: v,
+    })),
+  });
+  // Ids sort in the board's own customer order (by name, all equally owed).
+  const customers = buildBoard({
+    picks: [],
+    orders: [
+      order("c-this", [lemon100]),
+      order("c-both", [lemon100, lemon72]),
+      order("c-sibling", [lemon72]),
+      order("c-other-family", [lychee]),
+      order("c-nothing", []),
+    ],
+    records: [],
+    companies: [
+      { id: "c-this", name: "א לימון 100", default_pickup_time: null },
+      { id: "c-both", name: "ב גם וגם", default_pickup_time: null },
+      { id: "c-sibling", name: "ג לימון 72", default_pickup_time: null },
+      { id: "c-other-family", name: "ד ליצ׳י", default_pickup_time: null },
+      { id: "c-nothing", name: "ה כלום", default_pickup_time: null },
+    ],
+  }).customers;
+  const ids = (list: { customerId: string }[]) => list.map((c) => c.customerId);
+  const none = new Set<string>();
+
+  it("gives each order line its variety's family id", () => {
+    const sibling = customers.find((c) => c.customerId === "c-sibling")!;
+    expect(sibling.lines.map((line) => line.familyId)).toEqual(["family-lemon"]);
+  });
+
+  it("splits into this variety, another variety of the family, and everyone else", () => {
+    const split = splitCustomersByVariety(customers, lemon100.id, none, "family-lemon");
+    expect(ids(split.ordering)).toEqual(["c-this", "c-both"]);
+    expect(ids(split.family)).toEqual(["c-sibling"]);
+    expect(ids(split.other)).toEqual(["c-other-family", "c-nothing"]);
+  });
+
+  it("puts a customer moved up with + above, even one who ordered another variety of the family", () => {
+    const split = splitCustomersByVariety(customers, lemon100.id, new Set(["c-sibling"]), "family-lemon");
+    expect(ids(split.ordering)).toEqual(["c-this", "c-both", "c-sibling"]);
+    expect(ids(split.family)).toEqual([]);
+  });
+
+  it("has no middle group when the selected family is not known", () => {
+    const split = splitCustomersByVariety(customers, lemon100.id, none, null);
+    expect(ids(split.family)).toEqual([]);
+    expect(ids(split.other)).toEqual(["c-sibling", "c-other-family", "c-nothing"]);
+  });
+
+  it("with nothing selected, lists only customers who ordered something, in one group", () => {
+    const split = splitCustomersByVariety(customers, null, none, null);
+    expect(ids(split.ordering)).toEqual(["c-this", "c-both", "c-sibling", "c-other-family"]);
+    expect(split.family).toEqual([]);
+    expect(split.other).toEqual([]);
   });
 });

@@ -116,8 +116,8 @@ export default function ArrangementPage() {
   // in progress. Choosing a product doesn't clear it either (onSelect below).
   // See GrowerSupplyColumn's `filterVariety` prop.
   const [growerFilterVarietyId, setGrowerFilterVarietyId] = useState<string | null>(null);
-  // The customers board's חיפוש לקוח… text, under its "לא הזמינו את המוצר
-  // הנבחר" rule (James, 2026-12-06). Held here, so it stays as typed when
+  // The customers board's חיפוש לקוח… text, under its first dashed rule
+  // (James, 2026-12-06). Held here, so it stays as typed when
   // another product is selected; × or Esc clears it. (The growers column's
   // חיפוש מגדל… dropdown keeps its own text: see GrowerFinder.)
   const [customerSearch, setCustomerSearch] = useState("");
