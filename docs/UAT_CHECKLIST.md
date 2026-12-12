@@ -90,9 +90,14 @@ here.
       Esc, or the box's ×, empties the box). With a product clicked on a customer's card, the list
       offers only the growers who brought it. On a phone, tapping a name works the same, and tapping
       the box does not zoom the page in.
+- [ ] On `/backoffice/arrangement`, with a grower's product chosen (say טרפק in the family קיווי ירוק),
+      the customers come in three groups: first those who ordered טרפק; then, under a dashed
+      "הזמינו זן אחר של קיווי ירוק" line, those who ordered another קיווי ירוק and not טרפק (each with
+      + to offer them טרפק); then, under a dashed "לא הזמינו קיווי ירוק" line, everyone else. If no one
+      ordered another variety of the family, the middle line and group are not there.
 - [ ] On `/backoffice/arrangement`, with a product chosen, a "חיפוש לקוח…" box sits right under the
-      "לא הזמינו את המוצר הנבחר" line. Typing in it narrows only the customers below the line (those
-      above it always stay), and the לקוחות count reads "X מתוך Y"; with no match it says
+      first dashed line below the customers who ordered it. Typing in it narrows both groups below
+      that line (those above it always stay), and the לקוחות count reads "X מתוך Y"; with no match it says
       אין תוצאות עבור "…". Esc or the box's × empties it. Pressing + on a customer it found moves
       them above the line and the text stays; once + has moved up everyone it found, the line reads
       "כל מי שנמצא הועבר מעל הקו" instead of אין תוצאות. Choosing another product keeps the text too.

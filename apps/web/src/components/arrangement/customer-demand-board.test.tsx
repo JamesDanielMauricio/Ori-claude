@@ -2,13 +2,19 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { CustomerDemand } from "./board-data";
+import type { CustomerDemand, SelectedPickLine } from "./board-data";
 import { CustomerDemandBoard } from "./customer-demand-board";
 
-// The box under the board's "לא הזמינו את המוצר הנבחר" rule (James,
-// 2026-12-06). With מנגו מאיה selected, the two customers above the rule are
-// אברהם שיווק (ordered it) and גולן פירות (moved up with +); the three below
-// are everyone else trading today.
+// The box under the board's dashed rule (James, 2026-12-06). With מנגו מאיה
+// selected, the two customers above the rule are אברהם שיווק (ordered it) and
+// גולן פירות (moved up with +); the three below are everyone else trading
+// today. No one here ordered another mango, so there is no middle group.
+const VARIETIES: Record<string, { varietyName: string; familyId: string; familyName: string }> = {
+  "v-mango": { varietyName: "מאיה", familyId: "f-mango", familyName: "מנגו" },
+  "v-mango-keitt": { varietyName: "קיט", familyId: "f-mango", familyName: "מנגו" },
+  "v-lemon": { varietyName: "לימון 100", familyId: "f-lemon", familyName: "לימון" },
+};
+
 function customer(customerId: string, customerName: string, varietyIds: string[]): CustomerDemand {
   return {
     dailyOrderId: `o-${customerId}`,
@@ -21,8 +27,7 @@ function customer(customerId: string, customerName: string, varietyIds: string[]
     lines: varietyIds.map((varietyId, index) => ({
       orderLineId: `ol-${customerId}-${index}`,
       varietyId,
-      varietyName: varietyId === "v-mango" ? "מאיה" : "לימון 100",
-      familyName: varietyId === "v-mango" ? "מנגו" : "לימון",
+      ...VARIETIES[varietyId]!,
       ordered: 1,
       previousOrdered: null,
       allocated: 0,
@@ -40,13 +45,44 @@ const customers = [
   customer("c-5", "משק לוי", []),
 ];
 
+// The same day plus אברמוב, who ordered another mango (קיט): the middle
+// group (client via James, 2026-12-12).
+const withSibling = [...customers, customer("c-6", "אברמוב", ["v-mango-keitt"])];
+
+// The pick line selected in the growers column: one grower's מנגו מאיה.
+const selectedMango: SelectedPickLine = {
+  grower: {
+    growerId: "g-1",
+    growerName: "מגדל",
+    pickId: "p-1",
+    status: "submitted",
+    pickupTime: null,
+    picked: 5,
+    leftover: 0,
+    allocated: 0,
+    families: [],
+    hasSelected: true,
+  },
+  line: {
+    pickLineId: "pl-1",
+    varietyId: "v-mango",
+    varietyName: "מאיה",
+    picked: 5,
+    leftover: 0,
+    allocated: 0,
+    remaining: 5,
+    comment: null,
+  },
+  family: { familyId: "f-mango", familyName: "מנגו", imageUrl: null, lines: [] },
+};
+
 type Props = ComponentProps<typeof CustomerDemandBoard>;
 
 function render(overrides: Partial<Props> = {}, toHtml: (node: React.ReactElement) => string = renderToStaticMarkup) {
   const props: Props = {
     customers,
     selection: { pickLineId: "pl-1", varietyId: "v-mango", growerId: "g-1" },
-    selected: null,
+    selected: selectedMango,
     promoted: new Set(["c-2"]),
     editable: false,
     saving: false,
@@ -67,7 +103,10 @@ function render(overrides: Partial<Props> = {}, toHtml: (node: React.ReactElemen
   return toHtml(<CustomerDemandBoard {...props} />);
 }
 
-const RULE = "לא הזמינו את המוצר הנבחר";
+// The bottom group's rule, and the middle group's (client via James,
+// 2026-12-12), for the selected family מנגו.
+const RULE = "לא הזמינו מנגו";
+const MIDDLE_RULE = "הזמינו זן אחר של מנגו";
 const cardNames = (html: string) => [...html.matchAll(/<article[^>]*?aria-label="([^"]+)"/g)].map((match) => match[1]);
 // The cards above the dashed rule and below it, by customer name.
 function split(html: string) {
@@ -75,6 +114,18 @@ function split(html: string) {
   return at === -1
     ? { above: cardNames(html), below: [] }
     : { above: cardNames(html.slice(0, at)), below: cardNames(html.slice(at)) };
+}
+// The three groups, by customer name: above the middle rule, between the two
+// rules, and below the bottom rule. A missing rule leaves its group empty.
+function groups(html: string) {
+  const middle = html.indexOf(MIDDLE_RULE);
+  const bottom = html.indexOf(RULE);
+  const topEnd = middle !== -1 ? middle : bottom !== -1 ? bottom : html.length;
+  return {
+    top: cardNames(html.slice(0, topEnd)),
+    middle: middle === -1 ? [] : cardNames(html.slice(middle, bottom === -1 ? html.length : bottom)),
+    bottom: bottom === -1 ? [] : cardNames(html.slice(bottom)),
+  };
 }
 // The number beside the "לקוחות" title.
 const count = (html: string) => /לקוחות<\/h2><span[^>]*>([^<]*)<\/span>/.exec(html)?.[1];
@@ -157,5 +208,95 @@ describe("CustomerDemandBoard: the חיפוש לקוח… box", () => {
   it("writes the moved-up line as one piece of text, so a translated page can swap it with the no-match message", () => {
     const html = render({ search: "גולן" }, renderToString);
     expect(html).toContain(">כל מי שנמצא הועבר מעל הקו<");
+  });
+});
+
+// Client via James, 2026-12-12: after the customers who ordered the selected
+// variety, those who ordered another variety of its family, then the rest.
+describe("CustomerDemandBoard: the family's middle group", () => {
+  it("lays out three groups: this variety, another variety of the family, everyone else", () => {
+    const html = render({ customers: withSibling });
+    expect(groups(html)).toEqual({
+      top: ["אברהם שיווק", "גולן פירות"],
+      middle: ["אברמוב"],
+      bottom: ["אברבנאל", "דן ירקות", "משק לוי"],
+    });
+  });
+
+  it("puts the box under the middle rule, above its first card", () => {
+    const html = render({ customers: withSibling });
+    const middle = html.indexOf(MIDDLE_RULE);
+    const box = html.indexOf('aria-label="חיפוש לקוח"');
+    expect(middle).toBeGreaterThan(-1);
+    expect(box).toBeGreaterThan(middle);
+    expect(html.indexOf('aria-label="אברמוב"')).toBeGreaterThan(box);
+    expect(html.indexOf(RULE)).toBeGreaterThan(html.indexOf('aria-label="אברמוב"'));
+  });
+
+  it("has no middle rule when no one ordered another variety of the family", () => {
+    const html = render();
+    expect(html).not.toContain(MIDDLE_RULE);
+    expect(html.indexOf(RULE)).toBeGreaterThan(-1);
+    expect(html.indexOf('aria-label="חיפוש לקוח"')).toBeGreaterThan(html.indexOf(RULE));
+  });
+
+  it("offers the selected product with + on a middle card", () => {
+    const html = render({ customers: withSibling, editable: true });
+    expect(html).toContain('aria-label="הצע את המוצר הנבחר לאברמוב"');
+  });
+
+  it("narrows both lower groups, never the top one, and counts all three", () => {
+    const html = render({ customers: withSibling, search: "אבר" });
+    expect(groups(html)).toEqual({
+      top: ["אברהם שיווק", "גולן פירות"],
+      middle: ["אברמוב"],
+      bottom: ["אברבנאל"],
+    });
+    expect(count(html)).toBe("4 מתוך 6");
+  });
+
+  it("finds a middle customer by name and drops the bottom rule, which would head nothing", () => {
+    const html = render({ customers: withSibling, search: "אברמוב" });
+    expect(html).not.toContain(RULE);
+    expect(html).not.toContain("אין תוצאות");
+    expect(groups(html).middle).toEqual(["אברמוב"]);
+    expect(count(html)).toBe("3 מתוך 6");
+  });
+
+  it("says when nothing in either lower group matches", () => {
+    const html = render({ customers: withSibling, search: "זזז" });
+    expect(html).toContain("אין תוצאות עבור &quot;זזז&quot;");
+    expect(groups(html)).toEqual({ top: ["אברהם שיווק", "גולן פירות"], middle: [], bottom: [] });
+    expect(count(html)).toBe("2 מתוך 6");
+  });
+
+  it("keeps the old two groups and rule text when the selected family is not known", () => {
+    const html = render({ customers: withSibling, selected: null });
+    expect(html).not.toContain(MIDDLE_RULE);
+    const at = html.indexOf("לא הזמינו את המוצר הנבחר");
+    expect(at).toBeGreaterThan(-1);
+    expect(cardNames(html.slice(at))).toEqual(["אברבנאל", "דן ירקות", "משק לוי", "אברמוב"]);
+  });
+
+  // Real family names run to 23 characters ("פלפל אדום / כתום / צהוב", dev,
+  // 2026-12-12), so the middle rule can be 40: on a phone it must wrap, not be
+  // cut off at the board's edge.
+  it("lets a long rule wrap on a narrow screen: the words may shrink, the dashes keep a minimum width", () => {
+    const html = render({ customers: withSibling });
+    const at = html.indexOf(`>${MIDDLE_RULE}<`);
+    const row = html.slice(html.lastIndexOf("<div", at), html.indexOf("</div>", at));
+    const words = /<span class="([^"]*)">[^<]*$/.exec(html.slice(0, at + 1))?.[1];
+    const dashes = [...row.matchAll(/<span aria-hidden="true" class="([^"]*)"/g)].map((match) => match[1]);
+    expect(words).toBeDefined();
+    expect(words).not.toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(words).toMatch(/(^|\s)min-w-0(\s|$)/);
+    expect(dashes).toHaveLength(2);
+    for (const dash of dashes) expect(dash).toMatch(/(^|\s)min-w-\d/);
+  });
+
+  it("writes each rule as one piece of text, so a translated page can swap it", () => {
+    const html = render({ customers: withSibling }, renderToString);
+    expect(html).toContain(`>${MIDDLE_RULE}<`);
+    expect(html).toContain(`>${RULE}<`);
   });
 });
