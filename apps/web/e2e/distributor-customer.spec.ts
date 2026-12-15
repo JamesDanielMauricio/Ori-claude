@@ -550,10 +550,10 @@ test.describe("Backoffice — Customer Order Status", () => {
   // unsent order with it. A press that starts inside the popup and is let go
   // somewhere else fires its click on the <dialog> element itself, the
   // nearest box holding both ends, which is what a click on the dimmed
-  // backdrop looks like. The search box sits flush under the title bar, so
-  // letting go a few pixels high, or drag-selecting its text past the edge,
-  // did it. Only a click that starts AND ends on the backdrop may close it.
-  test("a press in the popup's search box let go elsewhere keeps the popup; a click outside still closes it", async ({
+  // backdrop looks like; the search box sits flush under the title bar. Since
+  // then (James, 2026-12-15) no click outside a popup closes it: only its ×,
+  // its own buttons, or Escape.
+  test("a click outside the order popup, or a press let go outside it, never closes it", async ({
     page,
   }) => {
     const { adminClient, customerCompany, dayId, grower } = await reminderWorld(page);
@@ -574,31 +574,43 @@ test.describe("Backoffice — Customer Order Status", () => {
     if (picked.error) throw picked.error;
 
     await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
-    const dialog = page.locator("dialog[open]");
+    // Open and not on its way out: a closing dialog stays [open] while its
+    // exit animation plays, so [open] alone would pass for a popup closing.
+    const dialog = page.locator("dialog[open]:not([data-closing])");
+    await expect(dialog).toHaveCount(1);
     const search = dialog.getByLabel("חיפוש מוצר");
     await search.fill("חיפוש");
     const box = (await search.boundingBox())!;
     const title = (await dialog.locator("h2").first().boundingBox())!;
     const frame = (await dialog.boundingBox())!;
     const midY = box.y + box.height / 2;
+    // Time for a close to start, so a count of 1 means it stayed open.
+    const stillOpen = async () => {
+      await page.waitForTimeout(500);
+      await expect(dialog).toHaveCount(1);
+    };
 
     // Pressed in the box, let go on the title bar just above it.
     await page.mouse.move(box.x + box.width / 2, midY);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2, title.y + title.height / 2, { steps: 5 });
     await page.mouse.up();
-    await expect(dialog).toHaveCount(1);
+    await stillOpen();
 
     // The box's text drag-selected past the popup's edge, onto the backdrop.
     await page.mouse.move(box.x + box.width - 10, midY);
     await page.mouse.down();
     await page.mouse.move(frame.x - 20, midY, { steps: 8 });
     await page.mouse.up();
-    await expect(dialog).toHaveCount(1);
+    await stillOpen();
+
+    // A plain click on the backdrop.
+    await page.mouse.click(frame.x - 20, frame.y + 40);
+    await stillOpen();
     await expect(search).toHaveValue("חיפוש");
 
-    // A plain click on the backdrop still closes it, as it always has.
-    await page.mouse.click(frame.x - 20, frame.y + 40);
-    await expect(dialog).toHaveCount(0);
+    // The × still closes it.
+    await dialog.getByRole("button", { name: "סגור" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
 });
