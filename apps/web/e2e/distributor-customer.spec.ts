@@ -196,7 +196,7 @@ test.describe("Backoffice — Customer Order Status", () => {
     await page.goto("/backoffice/distributor-customer");
     const bell = page.getByRole("button", { name: `שלח תזכורת ל${customerCompany.name}` });
     await expect(bell).toBeEnabled();
-    return { adminClient, bell, customerCompany, dayId };
+    return { adminClient, bell, customerCompany, dayId, grower };
   }
 
   // Every reminder request the page makes from here on, to prove that
@@ -556,7 +556,23 @@ test.describe("Backoffice — Customer Order Status", () => {
   test("a press in the popup's search box let go elsewhere keeps the popup; a click outside still closes it", async ({
     page,
   }) => {
-    const { customerCompany } = await reminderWorld(page);
+    const { adminClient, customerCompany, dayId, grower } = await reminderWorld(page);
+    // Stock to order, or the popup shows "nothing to order today" and no
+    // search box. Before the pencil: the popup reads the catalogue on opening.
+    const pickRow = await adminClient
+      .from("daily_picks")
+      .select("id")
+      .eq("trading_day_id", dayId)
+      .eq("grower_company_id", grower.companyId)
+      .single();
+    if (pickRow.error) throw pickRow.error;
+    const picked = await adminClient
+      .from("daily_pick_products")
+      .update({ pallets_picked: 10 })
+      .eq("daily_pick_id", pickRow.data.id)
+      .eq("product_variety_id", grower.varietyId);
+    if (picked.error) throw picked.error;
+
     await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
     const dialog = page.locator("dialog[open]");
     const search = dialog.getByLabel("חיפוש מוצר");
