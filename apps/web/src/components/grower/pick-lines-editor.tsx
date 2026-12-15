@@ -55,9 +55,10 @@ interface PickFamilyGroup {
 // 2026-12-09); each band is sorted by name for findability, same as those
 // read views. "Holding stock" is read off the server's rows, never the draft,
 // so a family doesn't jump up the list the moment someone types into it — it
-// moves only once the pick is saved. Varieties keep the query's own order
-// within each family rather than a second, independent sort.
-function groupDraftByFamily(rows: PickProductLineRow[], draft: DraftLine[]): PickFamilyGroup[] {
+// moves only once the pick is saved. Inside a family the products are listed
+// alphabetically (James, 2026-12-15: "Please sort alphabetically"); until then
+// they kept the query's own order, which read as no order at all.
+export function groupDraftByFamily(rows: PickProductLineRow[], draft: DraftLine[]): PickFamilyGroup[] {
   const draftById = new Map(draft.map((line) => [line.id, line]));
   const families = new Map<string, PickFamilyGroup>();
   for (const row of rows) {
@@ -81,6 +82,9 @@ function groupDraftByFamily(rows: PickProductLineRow[], draft: DraftLine[]): Pic
       leftover: line?.leftover ?? "",
       comment: line?.comment ?? "",
     });
+  }
+  for (const group of families.values()) {
+    group.varieties.sort((a, b) => a.varietyName.localeCompare(b.varietyName, "he"));
   }
   const stocked = familiesWithSavedStock(rows);
   const holds = (group: PickFamilyGroup) => Number(stocked.has(group.familyId));
