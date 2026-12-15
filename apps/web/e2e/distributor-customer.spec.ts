@@ -544,4 +544,45 @@ test.describe("Backoffice — Customer Order Status", () => {
       countAfterB,
     );
   });
+
+  // Client video, 2026-12-15: while editing a customer's order in this popup
+  // she clicked the product search box again and the popup closed, taking the
+  // unsent order with it. A press that starts inside the popup and is let go
+  // somewhere else fires its click on the <dialog> element itself, the
+  // nearest box holding both ends, which is what a click on the dimmed
+  // backdrop looks like. The search box sits flush under the title bar, so
+  // letting go a few pixels high, or drag-selecting its text past the edge,
+  // did it. Only a click that starts AND ends on the backdrop may close it.
+  test("a press in the popup's search box let go elsewhere keeps the popup; a click outside still closes it", async ({
+    page,
+  }) => {
+    const { customerCompany } = await reminderWorld(page);
+    await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
+    const dialog = page.locator("dialog[open]");
+    const search = dialog.getByLabel("חיפוש מוצר");
+    await search.fill("חיפוש");
+    const box = (await search.boundingBox())!;
+    const title = (await dialog.locator("h2").first().boundingBox())!;
+    const frame = (await dialog.boundingBox())!;
+    const midY = box.y + box.height / 2;
+
+    // Pressed in the box, let go on the title bar just above it.
+    await page.mouse.move(box.x + box.width / 2, midY);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, title.y + title.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(dialog).toHaveCount(1);
+
+    // The box's text drag-selected past the popup's edge, onto the backdrop.
+    await page.mouse.move(box.x + box.width - 10, midY);
+    await page.mouse.down();
+    await page.mouse.move(frame.x - 20, midY, { steps: 8 });
+    await page.mouse.up();
+    await expect(dialog).toHaveCount(1);
+    await expect(search).toHaveValue("חיפוש");
+
+    // A plain click on the backdrop still closes it, as it always has.
+    await page.mouse.click(frame.x - 20, frame.y + 40);
+    await expect(dialog).toHaveCount(0);
+  });
 });

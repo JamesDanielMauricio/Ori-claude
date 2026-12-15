@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
@@ -113,10 +114,24 @@ export function Dialog({
     onClose();
   }
 
+  // A click on the backdrop closes the dialog — but only when the press began
+  // there too. A press that starts inside the dialog and ends outside it (a
+  // drag across a number to select and retype it, overshooting the edge)
+  // fires its click on the <dialog> element itself, the nearest box holding
+  // both ends, which is exactly what a backdrop click looks like. Judged by
+  // the click alone, that closed the dialog and threw away whatever was typed
+  // in it (client report, 2026-12-15).
+  const pressedOnBackdrop = useRef(false);
+
+  function handlePointerDown(event: PointerEvent<HTMLDialogElement>) {
+    pressedOnBackdrop.current = event.target === ref.current;
+  }
+
   function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === ref.current) {
+    if (event.target === ref.current && pressedOnBackdrop.current) {
       onClose();
     }
+    pressedOnBackdrop.current = false;
   }
 
   // Rendered into <body> rather than wherever it was declared. A modal is
@@ -136,6 +151,7 @@ export function Dialog({
       ref={ref}
       onClose={handleClose}
       onCancel={handleCancel}
+      onPointerDown={handlePointerDown}
       onClick={handleBackdropClick}
       aria-labelledby={titleId}
       data-closing={closing || undefined}
