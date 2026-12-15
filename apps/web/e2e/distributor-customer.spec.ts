@@ -196,7 +196,7 @@ test.describe("Backoffice — Customer Order Status", () => {
     await page.goto("/backoffice/distributor-customer");
     const bell = page.getByRole("button", { name: `שלח תזכורת ל${customerCompany.name}` });
     await expect(bell).toBeEnabled();
-    return { adminClient, bell, customerCompany, dayId };
+    return { adminClient, bell, customerCompany, dayId, grower };
   }
 
   // Every reminder request the page makes from here on, to prove that
@@ -543,5 +543,74 @@ test.describe("Backoffice — Customer Order Status", () => {
     expect(countAfterA2, "reopening A must reuse the cached result, firing no new request").toBe(
       countAfterB,
     );
+  });
+
+  // Client video, 2026-12-15: while editing a customer's order in this popup
+  // she clicked the product search box again and the popup closed, taking the
+  // unsent order with it. A press that starts inside the popup and is let go
+  // somewhere else fires its click on the <dialog> element itself, the
+  // nearest box holding both ends, which is what a click on the dimmed
+  // backdrop looks like; the search box sits flush under the title bar. Since
+  // then (James, 2026-12-15) no click outside a popup closes it: only its ×,
+  // its own buttons, or Escape.
+  test("a click outside the order popup, or a press let go outside it, never closes it", async ({
+    page,
+  }) => {
+    const { adminClient, customerCompany, dayId, grower } = await reminderWorld(page);
+    // Stock to order, or the popup shows "nothing to order today" and no
+    // search box. Before the pencil: the popup reads the catalogue on opening.
+    const pickRow = await adminClient
+      .from("daily_picks")
+      .select("id")
+      .eq("trading_day_id", dayId)
+      .eq("grower_company_id", grower.companyId)
+      .single();
+    if (pickRow.error) throw pickRow.error;
+    const picked = await adminClient
+      .from("daily_pick_products")
+      .update({ pallets_picked: 10 })
+      .eq("daily_pick_id", pickRow.data.id)
+      .eq("product_variety_id", grower.varietyId);
+    if (picked.error) throw picked.error;
+
+    await page.getByRole("button", { name: `ערוך את הזמנת ${customerCompany.name}` }).click();
+    // Open and not on its way out: a closing dialog stays [open] while its
+    // exit animation plays, so [open] alone would pass for a popup closing.
+    const dialog = page.locator("dialog[open]:not([data-closing])");
+    await expect(dialog).toHaveCount(1);
+    const search = dialog.getByLabel("חיפוש מוצר");
+    await search.fill("חיפוש");
+    const box = (await search.boundingBox())!;
+    const title = (await dialog.locator("h2").first().boundingBox())!;
+    const frame = (await dialog.boundingBox())!;
+    const midY = box.y + box.height / 2;
+    // Time for a close to start, so a count of 1 means it stayed open.
+    const stillOpen = async () => {
+      await page.waitForTimeout(500);
+      await expect(dialog).toHaveCount(1);
+    };
+
+    // Pressed in the box, let go on the title bar just above it.
+    await page.mouse.move(box.x + box.width / 2, midY);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, title.y + title.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await stillOpen();
+
+    // The box's text drag-selected past the popup's edge, onto the backdrop.
+    await page.mouse.move(box.x + box.width - 10, midY);
+    await page.mouse.down();
+    await page.mouse.move(frame.x - 20, midY, { steps: 8 });
+    await page.mouse.up();
+    await stillOpen();
+
+    // A plain click on the backdrop.
+    await page.mouse.click(frame.x - 20, frame.y + 40);
+    await stillOpen();
+    await expect(search).toHaveValue("חיפוש");
+
+    // The × still closes it.
+    await dialog.getByRole("button", { name: "סגור" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
 });

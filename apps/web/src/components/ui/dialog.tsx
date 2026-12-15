@@ -2,7 +2,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  type MouseEvent,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
@@ -113,11 +112,14 @@ export function Dialog({
     onClose();
   }
 
-  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === ref.current) {
-      onClose();
-    }
-  }
+  // A click outside the dialog, on the dimmed backdrop, does NOT close it
+  // (James, 2026-12-15). It used to, and a popup closed by mistake throws away
+  // whatever was typed in it: a client lost an unsent order that way. A press
+  // that starts inside the dialog and is let go outside it (a few pixels up
+  // on the title bar, or drag-selecting text past the edge) fires its click on
+  // the <dialog> element itself, which looked exactly like a backdrop click.
+  // A dialog now closes only on purpose: its × button, its own buttons
+  // (ביטול, שמור…), or Escape.
 
   // Rendered into <body> rather than wherever it was declared. A modal is
   // conceptually a sibling of the app, not a child of the panel that opened
@@ -136,7 +138,6 @@ export function Dialog({
       ref={ref}
       onClose={handleClose}
       onCancel={handleCancel}
-      onClick={handleBackdropClick}
       aria-labelledby={titleId}
       data-closing={closing || undefined}
       // `m-auto` restores the browser default a modal <dialog> relies on to
