@@ -827,6 +827,13 @@
       "when": 1796908708074,
       "tag": "0117_picks-in-tenths",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797322660975,
+      "tag": "0118_arrangement-message-same-for-grower-and-transporter",
+      "breakpoints": true
     }
   ]
 }

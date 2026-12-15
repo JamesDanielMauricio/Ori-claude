@@ -58,6 +58,7 @@ export function CustomerOrdersDialog({
           customerCompanyId={customerId}
           onSubmitted={onSubmitted}
           readOnly={readOnly}
+          searchable
         />
       )}
     </Dialog>

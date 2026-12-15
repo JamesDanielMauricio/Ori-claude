@@ -134,6 +134,30 @@ export function groupCatalogForBrowsing(
     .map((entry) => entry.group);
 }
 
+// The product search in the office's order popup (James, 2026-12-15): the
+// families that match what was typed. It matches the way the stock popup's
+// search does (PickLinesEditor) and the products grid's (filterMatrixRows): a
+// product by its own name or its family's. A family whose name matches keeps
+// all its products; any other keeps only the products that match, and is
+// dropped if none do. An empty box (or only spaces) is the whole list.
+export function filterFamiliesByName<
+  F extends { familyName: string; varieties: readonly { varietyName: string }[] },
+>(families: F[], query: string): F[] {
+  const needle = query.trim().toLocaleLowerCase("he");
+  if (!needle) return families;
+  const matches = (text: string) => text.toLocaleLowerCase("he").includes(needle);
+  return families
+    .map((family) =>
+      matches(family.familyName)
+        ? family
+        : {
+            ...family,
+            varieties: family.varieties.filter((variety) => matches(variety.varietyName)),
+          },
+    )
+    .filter((family) => family.varieties.length > 0);
+}
+
 // A product's price as the shop shows it, by its price type (migration
 // 0100): מספר "₪12", טווח "₪10–₪12", a תקליט type its name ("תקליט + ₪1").
 // Null when there is nothing to show — prices hidden from this customer

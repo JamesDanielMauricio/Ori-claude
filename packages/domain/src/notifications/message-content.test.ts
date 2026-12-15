@@ -318,12 +318,15 @@ describe("message content and phone numbers (0077)", () => {
       text: "שלום %FIRST_NAME%. \n%COMPANY% שלחו הזמנה על ידי %COMPANY_USER_FULL_NAME%.\nלהלן מצב ההזמנה הנוכחי שלהם:\n\n%ORDER_DETAILS%",
       link: `${ORI}/customer/order`,
     },
+    // 0118 (client via James, 2026-12-15): the grower's and the transporter's
+    // messages are one text, without Bubble's last line ("הודעה זו נשלחה גם
+    // למוביל" / "המשטחים יהיו מוכנים לאיסוף ב …").
     close_arrangement_grower_transporter: {
-      text: "היי, %NL%\nלהלן הסידור של %COMPANY% לתאריך %CURRENT_OPEN_BUSINESS_DAY%.  %NL%\n%ORDER_DETAILS% %NL%\nהמשטחים יהיו מוכנים לאיסוף ב %PICKUP_TIME%",
+      text: "היי, %NL%\nלהלן הסידור של %COMPANY% לתאריך %CURRENT_OPEN_BUSINESS_DAY%. %NL%\n%ORDER_DETAILS%",
       link: null,
     }, // 7
     close_arrangement_grower: {
-      text: "היי, %NL%\nלהלן הסידור של %COMPANY% לתאריך %CURRENT_OPEN_BUSINESS_DAY%. %NL%\n%ORDER_DETAILS% %NL%\nהודעה זו נשלחה גם למוביל",
+      text: "היי, %NL%\nלהלן הסידור של %COMPANY% לתאריך %CURRENT_OPEN_BUSINESS_DAY%. %NL%\n%ORDER_DETAILS%",
       link: null,
     }, // 8
     close_arrangement_customer: {
@@ -472,7 +475,7 @@ describe("message content and phone numbers (0077)", () => {
     );
   }, 30000);
 
-  it("the grower's and transporter's messages: the sale grouped by customer in bold, half pallets as they are, 'also sent to the transporter' only when there is one", async () => {
+  it("the grower's and transporter's messages: the same text (0118), the sale grouped by customer in bold, half pallets as they are, nothing after the list", async () => {
     const tag = randomUUID().slice(0, 8);
     const transporter = await createTestCompany(`מוביל בדיקה ${tag}`, "transporter");
     cleanupFns.push(() => deleteTestCompany(transporter.id));
@@ -494,13 +497,13 @@ describe("message content and phone numbers (0077)", () => {
       return result.data;
     };
     expect(await preview("close_arrangement_grower", withTransporter.id, {})).toBe(
-      `היי, \n\nלהלן הסידור של ${withTransporter.name} לתאריך  12.11.26. \n\n${details} \n\nהודעה זו נשלחה גם למוביל`,
+      `היי, \n\nלהלן הסידור של ${withTransporter.name} לתאריך  12.11.26. \n\n${details}`,
     );
     expect(await preview("close_arrangement_grower", withoutTransporter.id, {})).toBe(
       `היי, \n\nלהלן הסידור של ${withoutTransporter.name} לתאריך  12.11.26. \n\n${details}`,
     );
     expect(await preview("close_arrangement_grower_transporter", transporter.id, { companyName: withTransporter.name, pickupTime: "06:00" })).toBe(
-      `היי, \n\nלהלן הסידור של ${withTransporter.name} לתאריך  12.11.26.  \n\n${details} \n\nהמשטחים יהיו מוכנים לאיסוף ב 06:00`,
+      `היי, \n\nלהלן הסידור של ${withTransporter.name} לתאריך  12.11.26. \n\n${details}`,
     );
   }, 60000);
 

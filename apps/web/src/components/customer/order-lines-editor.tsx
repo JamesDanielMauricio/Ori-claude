@@ -6,6 +6,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 
+import { SearchBox } from "@/components/arrangement/search-box";
 import { ActionBar } from "@/components/reference-data/action-bar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -22,6 +23,7 @@ import { formatVarietyName } from "@/lib/variety-label";
 
 import { CommentPopup } from "./comment-popup";
 import {
+  filterFamiliesByName,
   formatPrice,
   groupCatalogByFamily,
   groupCatalogForBrowsing,
@@ -92,6 +94,7 @@ function OrderLinesEditorBody({
   onSubmitted,
   tradeDate,
   readOnly = false,
+  searchable = false,
 }: {
   tradingDayId: string;
   customerCompanyId?: string;
@@ -129,6 +132,13 @@ function OrderLinesEditorBody({
   // Read-only means inputs disabled, comments as plain text, and no
   // ActionBar at all — so a locked order shows no save button to press.
   readOnly?: boolean;
+  // A product search above the families, pinned to the top of the popup's
+  // scroll area. On in the office's order popup (CustomerOrdersDialog —
+  // James, 2026-12-15: "Add a search product field in orders"), as the stock
+  // popup has one (PickLinesEditor's `searchable`). It only narrows what is
+  // shown: a quantity typed and then searched out of view stays in the draft,
+  // and "שמור" sends every line as before.
+  searchable?: boolean;
 }) {
   const supabase = createClient();
   const queryClient = useQueryClient();
@@ -210,6 +220,7 @@ function OrderLinesEditorBody({
   const [commentDraft, setCommentDraft] = useState("");
   const commentEdited = useRef(false);
   const [orderCommentOpen, setOrderCommentOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (commentEdited.current) return;
@@ -292,6 +303,10 @@ function OrderLinesEditorBody({
       })),
     [orderRows, settledUsage, knownRows, draft, showsLimit, growersByVariety],
   );
+
+  // The families on screen: all of them, or those the search matches.
+  const shownFamilies = useMemo(() => filterFamiliesByName(families, search), [families, search]);
+  const searching = search.trim() !== "";
 
   // How many varieties this draft actually asks for. Shown in the pinned
   // action bar, which needs it twice over: a customer scrolling a
@@ -564,6 +579,33 @@ function OrderLinesEditorBody({
 
   return (
     <div className="flex flex-col gap-4">
+      {searchable && (
+        // Pinned under the popup's header while the families scroll, as in
+        // the stock popup (PickLinesEditor): the popup's body is the scroll
+        // area, and its top padding (py-5) is pulled in so the box sits flush
+        // against the header, on a white band that hides the rows passing
+        // beneath it.
+        <div className="sticky -top-5 z-10 -mx-6 -mt-5 -mb-1 bg-surface px-6 pt-5 pb-3">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="חיפוש מוצר"
+            placeholder="חיפוש מוצר…"
+            // In a popup, Esc also closes the popup — and an unsent order
+            // with it. While the box holds text, Esc only empties it (the
+            // cancelled keydown is what stops the popup closing); on an empty
+            // box Esc closes the popup as usual.
+            inputProps={{
+              onKeyDown: (event) => {
+                if (event.key === "Escape" && search !== "") {
+                  event.preventDefault();
+                  setSearch("");
+                }
+              },
+            }}
+          />
+        </div>
+      )}
       {/* Read-only (a closed day, history): the order comment as plain text,
           the way read-only line comments show. */}
       {readOnly && commentQuery.data?.comment && (
@@ -581,8 +623,14 @@ function OrderLinesEditorBody({
             </span>
           </div>
         )}
+        {shownFamilies.length === 0 && (
+          <p className="py-6 text-center text-sm text-ink-muted">
+            <span>אין מוצרים שתואמים לחיפוש.</span>
+          </p>
+        )}
         <OrderProductList
-          families={families}
+          families={shownFamilies}
+          openAll={searching}
           editable={editing}
           onChangePallets={changePallets}
           onOpenComment={setCommentPopupVarietyId}
