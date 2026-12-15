@@ -78,6 +78,14 @@ export function TableRow({ children }: { children: ReactNode }) {
   );
 }
 
+// A column that aligns its header (`text-end` over a number column) must get
+// ONLY that alignment. The default `text-start` used to be added regardless,
+// and with both classes on one <th> the stylesheet's order decides, not the
+// className: `text-start` won, so a number column's header sat at the start
+// edge while its figures sat at the end — under the neighbouring column's
+// header instead of their own.
+const TEXT_ALIGN = /(^|\s)text-(start|end|center|left|right|justify)(\s|$)/;
+
 export function TableHead({
   children,
   className = "",
@@ -85,6 +93,7 @@ export function TableHead({
   children: ReactNode;
   className?: string;
 }) {
+  const align = TEXT_ALIGN.test(className) ? "" : "text-start";
   return (
     <th
       // Uppercase-style letterspacing does nothing for Hebrew (which has no
@@ -94,7 +103,7 @@ export function TableHead({
       // that competes with the data underneath it is the most common way a
       // dense table starts to feel cheap; its job is to be findable when
       // looked for, not to be read on every pass.
-      className={`px-4 py-3 text-start text-xs font-semibold tracking-[0.06em] text-ink-muted ${className}`}
+      className={`px-4 py-3 ${align} text-xs font-semibold tracking-[0.06em] text-ink-muted ${className}`}
       scope="col"
     >
       {children}
