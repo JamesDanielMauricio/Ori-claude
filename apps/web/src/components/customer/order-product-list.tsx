@@ -78,12 +78,17 @@ export function OrderProductList({
   onChangePallets,
   onOpenComment,
   onChooseGrower,
+  openAll = false,
 }: {
   families: OrderFamilyRow[];
   editable: boolean;
   onChangePallets?: (varietyId: string, value: string) => void;
   onOpenComment?: (varietyId: string) => void;
   onChooseGrower?: (varietyId: string) => void;
+  // Every family shown open, whatever was clicked: set by the office's order
+  // popup while its product search holds text (James, 2026-12-15), so the
+  // products a search finds are on screen without opening each family.
+  openAll?: boolean;
 }) {
   // One family open at a time, and none to begin with (owner's request,
   // 2026-12-09): opening a family closes the one that was open, so a long
@@ -107,7 +112,7 @@ export function OrderProductList({
     <>
       <ul className="@container">
         {families.map((family, familyIndex) => {
-          const isOpen = expandedId === family.familyId;
+          const isOpen = openAll || expandedId === family.familyId;
           // Whether any variety in this family already carries a quantity. Its
           // row is then highlighted green, so a user scrolling a long catalog
           // can see what they've already filled in without opening every

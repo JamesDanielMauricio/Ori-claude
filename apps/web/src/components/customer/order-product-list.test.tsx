@@ -129,3 +129,23 @@ describe("OrderProductList order limit", () => {
     expect(rowOf(render(limited("3"))).text).not.toContain("אפשר להזמין");
   });
 });
+
+// James, 2026-12-15: a search in the office's order popup. While it holds
+// text, every family it leaves on the list is open, so the matching products
+// show without a click; otherwise families start closed, as before.
+describe("OrderProductList openAll", () => {
+  const openStates = (html: string) =>
+    [...html.matchAll(/class="accordion-panel" data-open="(true|false)"/g)].map(([, open]) => open);
+
+  it("starts with every family closed", () => {
+    expect(
+      openStates(renderToStaticMarkup(<OrderProductList families={families} editable />)),
+    ).toEqual(["false", "false"]);
+  });
+
+  it("shows every family open when openAll is set", () => {
+    expect(
+      openStates(renderToStaticMarkup(<OrderProductList families={families} editable openAll />)),
+    ).toEqual(["true", "true"]);
+  });
+});

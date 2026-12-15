@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CatalogRow } from "./catalog-grouping";
-import { groupCatalogForBrowsing } from "./catalog-grouping";
+import { filterFamiliesByName, groupCatalogForBrowsing } from "./catalog-grouping";
 
 // A catalog row as get_orderable_catalog_for_customer returns it. Ids are
 // the names, so the expectations below read as names.
@@ -113,5 +113,63 @@ describe("groupCatalogForBrowsing", () => {
     const groups = groupCatalogForBrowsing(rows, usage);
     expect(groups.map((group) => group.familyId)).toEqual(["גזר", "זית", "דלעת", "אגס", "בננה"]);
     expect(groups.flatMap((group) => group.varieties)).toHaveLength(rows.length);
+  });
+});
+
+// James, 2026-12-15 (a screenshot of the office's "הזמנה — א.צ" popup): "Add a
+// search product field in orders". The box matches as the stock popup's does:
+// a product by its own name or its family's.
+describe("filterFamiliesByName", () => {
+  const families = [
+    {
+      familyId: "f1",
+      familyName: "פלפל אדום",
+      varieties: [{ varietyName: "מובחר" }, { varietyName: "סוג ב" }],
+    },
+    { familyId: "f2", familyName: "פלפל צהוב", varieties: [{ varietyName: "מובחר" }] },
+    {
+      familyId: "f3",
+      familyName: "ענבים יבוא לבן",
+      varieties: [{ varietyName: "טומפסון" }, { varietyName: "אדום גלובוס" }],
+    },
+    { familyId: "f4", familyName: "פפאיה", varieties: [{ varietyName: "ירוקה" }] },
+  ];
+  const names = (list: typeof families) =>
+    list.map(
+      (family) =>
+        `${family.familyName}: ${family.varieties.map((variety) => variety.varietyName).join(", ")}`,
+    );
+
+  it("keeps every family when the box is empty or only spaces", () => {
+    expect(filterFamiliesByName(families, "")).toBe(families);
+    expect(filterFamiliesByName(families, "   ")).toBe(families);
+  });
+
+  it("keeps a family whose name matches with all its products", () => {
+    expect(names(filterFamiliesByName(families, "פלפל"))).toEqual([
+      "פלפל אדום: מובחר, סוג ב",
+      "פלפל צהוב: מובחר",
+    ]);
+  });
+
+  it("keeps only the matching products of a family whose name doesn't match", () => {
+    expect(names(filterFamiliesByName(families, "גלובוס"))).toEqual([
+      "ענבים יבוא לבן: אדום גלובוס",
+    ]);
+  });
+
+  it("matches a family name and a product name in the same search", () => {
+    expect(names(filterFamiliesByName(families, "אדום"))).toEqual([
+      "פלפל אדום: מובחר, סוג ב",
+      "ענבים יבוא לבן: אדום גלובוס",
+    ]);
+  });
+
+  it("ignores spaces around what was typed", () => {
+    expect(names(filterFamiliesByName(families, "  פפאיה "))).toEqual(["פפאיה: ירוקה"]);
+  });
+
+  it("drops every family when nothing matches", () => {
+    expect(filterFamiliesByName(families, "אבוקדו")).toEqual([]);
   });
 });
