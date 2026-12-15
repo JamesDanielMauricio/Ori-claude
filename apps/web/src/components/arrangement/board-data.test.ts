@@ -86,13 +86,17 @@ const pickA: BoardPick = {
 };
 
 // A second grower with a blank line for the same lemon — to tell growers apart
-// by what they hold rather than by what they are assigned.
+// by what they hold rather than by what they are assigned. The trepak gives
+// them some stock, so they stay in the column (a grower with none leaves it).
 const pickB: BoardPick = {
   id: "pick-b",
   grower_company_id: GROWER_B,
   status: "draft",
   pickup_time: null,
-  daily_pick_products: [pickLine("line-b-lemon-100", "pick-b", lemon100, 0, 0)],
+  daily_pick_products: [
+    pickLine("line-b-lemon-100", "pick-b", lemon100, 0, 0),
+    pickLine("line-b-trepak", "pick-b", trepak, 2, 0),
+  ],
 };
 
 const build = (picks: BoardPick[], records: BoardRecord[] = []) =>
@@ -184,13 +188,13 @@ describe("listedFamilies", () => {
   });
 
   it("lists nothing for a grower with no supply at all", () => {
-    const blank: BoardPick = {
-      ...pickA,
-      daily_pick_products: pickA.daily_pick_products.map((l) =>
-        pickLine(l.id, "pick-a", l.product_varieties!, 0, 0),
-      ),
-    };
-    expect(listedFamilies(build([blank]).growers[0]!.families)).toEqual([]);
+    // Such a grower is no longer on the board at all (see "leaves out a
+    // grower whose lines are all blank"), so the families are blanked here.
+    const blankFamilies = build([pickA]).growers[0]!.families.map((family) => ({
+      ...family,
+      lines: family.lines.map((l) => ({ ...l, picked: 0, leftover: 0, allocated: 0, remaining: 0 })),
+    }));
+    expect(listedFamilies(blankFamilies)).toEqual([]);
   });
 
   it("still lists a line with pallets arranged against it after its supply has gone to 0", () => {
@@ -255,7 +259,8 @@ describe("markSelected", () => {
 describe("the board data underneath stays whole", () => {
   // Hiding a blank line from a card must not change what the screen computes
   // from it: the selection resolves against the full board, the totals add up
-  // the same, and a grower with nothing yet is still on the roll-call.
+  // the same. (A grower with no supply at all is a different matter: they
+  // leave the column, as the last tests here show.)
   it("still resolves a selection on a blank line", () => {
     const board = build([pickA]);
     const found = findPickLine(board, "line-a-lemon-123");
@@ -270,12 +275,21 @@ describe("the board data underneath stays whole", () => {
     expect(grower.allocated).toBe(0);
   });
 
-  it("keeps a grower whose lines are all blank in the list of growers", () => {
+  it("leaves out a grower whose lines are all blank (client, 2026-12-16)", () => {
     const blank: BoardPick = {
       ...pickB,
       daily_pick_products: [pickLine("line-b", "pick-b", lemon100, 0, 0)],
     };
     const board = build([pickA, blank]);
+    expect(board.growers.map((g) => g.growerId)).toEqual([GROWER_A]);
+  });
+
+  it("keeps a grower with only half a pallet", () => {
+    const half: BoardPick = {
+      ...pickB,
+      daily_pick_products: [pickLine("line-b", "pick-b", lemon100, 0.5, 0)],
+    };
+    const board = build([pickA, half]);
     expect(board.growers.map((g) => g.growerId).sort()).toEqual([GROWER_A, GROWER_B].sort());
   });
 });

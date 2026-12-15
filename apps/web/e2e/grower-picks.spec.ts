@@ -262,6 +262,11 @@ test.describe("Grower — daily picking input", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "שעת איסוף 05:45" })).toBeVisible();
 
+    // Some stock, or the office's board leaves the grower out (סידור לפי
+    // מגדל lists only growers with stock today, client 2026-12-16).
+    await page.locator("main").getByRole("button", { expanded: false }).click();
+    await page.getByLabel("משטחים שנקטפו").fill("2");
+
     // Sending the pick keeps the time the grower chose.
     await page.getByRole("button", { name: "שמור", exact: true }).click();
     await page.locator("dialog[open]").getByRole("button", { name: "שמור ושלח" }).click();
