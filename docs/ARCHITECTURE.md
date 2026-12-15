@@ -857,13 +857,13 @@ adapted from the live `mainalert` ids 1/2), tested the same way in
 `packages/domain/src/grower/grower.test.ts`. Both reminder functions now behave identically —
 stamp-and-dispatch, not stamp-only.
 
-**`/backoffice/order-history`** (Arrangement + Orders History by Date) — read-only, backed entirely
-by RLS policies that already existed (`daily_orders_select_backoffice`,
-`daily_order_products_select_backoffice`, `arrangement_records_select_backoffice`, all from
-0010/0017) — no new policy needed. Pick a date, see every customer's order for that trading day,
-drill into a line to see pallets ordered vs. pallets actually arranged (`arrangement_records`,
-joined via `daily_order_product_id` — the precise link Prompt 8 added specifically because the
-source's `dailyarrangementrecords` never had one) side by side, for dispute resolution.
+**`/backoffice/order-history`** ("סידור לפי לקוח", 2026-12-16; it replaced Arrangement + Orders
+History by Date, an ordered-vs-arranged drill-in) — read-only, backed by RLS policies that already
+existed (`arrangement_records_select_backoffice` and the other backoffice reads) — no new policy
+needed. Like the source's "Distributor (customer orders)" screen: for the sidebar's date, a card per
+customer with pallets arranged, each listing its `arrangement_records` with product, grower and
+pallets, and the price only when the customer may see prices, the record has a price type and the
+day's shop shows prices. A search narrows the cards by customer name.
 
 **The `mainalert` gap-mapping question, resolved against the live data a second time** (Prompt 10's
 migration plan had gotten one row wrong): of the 11 `mainalert` rows, id 5 ("this is a reminder to
