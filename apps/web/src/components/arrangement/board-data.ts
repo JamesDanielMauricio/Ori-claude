@@ -562,10 +562,14 @@ export function buildBoard({
         hasSelected: false,
       };
     })
-    // Bootstrapped picks with nothing entered yet would otherwise fill the
-    // column with empty rows. Who was *asked* for produce is the Shop
-    // screen's subject; this column is about who actually has some.
-    .filter((grower) => grower.families.length > 0)
+    // Only growers with stock today (client, 2026-12-16). Starting the day
+    // gives every grower a blank line for each in-season product, so "has a
+    // line" is not enough: at least one line must have supply (hasSupply —
+    // picked + leftover above 0, or pallets already arranged from it, which
+    // keeps a closed day's history whole). Who was *asked* for produce is the
+    // Shop screen's subject; a grower with nothing yet is entered through
+    // בשם מגדל.
+    .filter((grower) => grower.families.some((family) => family.lines.some(hasSupply)))
     // By name, in Hebrew order (James, 2026-12-06), so a grower is found
     // where the eye looks for them — the same order as בשם מגדל and סידור
     // לפי מוצרים. It used to be collection time; each row still shows its
