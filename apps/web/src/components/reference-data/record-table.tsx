@@ -204,9 +204,10 @@ const PINNED_GROUP_CELL = `sticky start-0 z-0 ${GROUP_ROW_FILL} after:absolute a
 // The five Backoffice management screens' record view (Products, Growers,
 // Customers, Transporters, Users): every field of every record as its own
 // column, visible at once, replacing the old list + detail-pane split
-// (`ListDetailLayout`/`RecordList` — still used by order-history.tsx, so
-// those stay; this is a second, denser pattern for screens where seeing
-// every row's fields at once is the point).
+// (`ListDetailLayout`/`RecordList` — no screen uses them since
+// /backoffice/order-history became "סידור לפי לקוח", but they are kept;
+// this is a second, denser pattern for screens where seeing every row's
+// fields at once is the point).
 //
 // Two rules follow from that, and they're why this component looks the way
 // it does:

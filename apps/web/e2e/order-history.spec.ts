@@ -20,19 +20,19 @@ import { expect, test } from "@playwright/test";
 
 import { pickSidebarDate } from "./pick-sidebar-date";
 
-// Arrangement and Orders History by Date (PRD:
-// backoffice/order-history-distributor-view.md): pick a date, see what
-// was ordered vs. what was arranged for it. Read-only — this spec never
-// clicks a save/write control, only confirms the numbers shown for a
-// known historical date.
-test.describe("Backoffice — Order History", () => {
+// "סידור לפי לקוח" (route /backoffice/order-history; the source app's
+// "Distributor (customer orders)" screen): pick a date, see a card per
+// customer with what was arranged to them — product, grower, pallets.
+// Read-only — this spec never clicks a save/write control, only confirms
+// what is shown for a known historical date.
+test.describe("Backoffice — סידור לפי לקוח", () => {
   const cleanupFns: Array<() => Promise<void>> = [];
 
   test.afterEach(async () => {
     await runCleanup(cleanupFns);
   });
 
-  test("a distributor picks a known date and sees ordered vs. arranged pallets for a customer's line", async ({ page }) => {
+  test("a distributor picks a known date and sees each customer's arranged lines, with product, grower and pallets", async ({ page }) => {
     const grower = await createTestGrowerWithProduct();
     cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
     const customerCompany = await createTestCompany(`לקוח בדיקה ${crypto.randomUUID()}`, "customer");
@@ -61,8 +61,7 @@ test.describe("Backoffice — Order History", () => {
     );
     if (updatePallets.error) throw updatePallets.error;
 
-    // Ordered 6, but only 4 actually arranged — the deliberate mismatch
-    // this screen exists to surface for dispute resolution.
+    // Ordered 6, 4 arranged: the card shows what was arranged, 4.
     const orderLine = await createTestOrderProductLine(day.id, customerCompany.id, grower.varietyId, 6);
     const createRecord = await adminClient.rpc(
       "create_arrangement_record",
@@ -83,14 +82,27 @@ test.describe("Backoffice — Order History", () => {
     // keeps this test about "pick a date, see that date's orders".
     await pickSidebarDate(page, tradeDate);
 
-    const customerRow = page.getByRole("button", { name: new RegExp(customerCompany.name) });
-    await expect(customerRow).toBeVisible();
-    await customerRow.click();
+    await expect(page.getByRole("heading", { name: "סידור לפי לקוח", level: 1 })).toBeVisible();
 
-    // "Ordered" (6) and "Arranged" (4) both visible in the drill-in table,
-    // proving the mismatch survives to the UI rather than being masked.
-    await expect(page.getByRole("cell", { name: "6", exact: true })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "4", exact: true })).toBeVisible();
+    // The customer's own card: other specs may arrange on the same date, so
+    // everything below is looked for inside it.
+    const card = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: customerCompany.name, exact: true }) });
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByRole("cell", { name: `${grower.familyName} ${grower.varietyName}`, exact: true }),
+    ).toBeVisible();
+    await expect(card.getByRole("cell", { name: grower.companyName, exact: true })).toBeVisible();
+    await expect(card.getByRole("cell", { name: "4", exact: true })).toBeVisible();
+
+    // The search narrows the cards by customer name.
+    const search = page.getByLabel("חיפוש לקוח");
+    await search.fill(customerCompany.name);
+    await expect(card).toBeVisible();
+    await search.fill(`אין לקוח כזה ${crypto.randomUUID()}`);
+    await expect(page.getByText("אין לקוח בשם הזה")).toBeVisible();
+    await expect(card).toHaveCount(0);
   });
 
   test("picking a date with no trading day shows an empty state, not an error", async ({ page }) => {

@@ -55,7 +55,10 @@ const OPERATIONAL_NAV: Array<{ href: string; label: string; icon: IconName }> = 
   // one-record-at-a-time wizard the grid replaced used to live.
   { href: "/backoffice/arrangement", label: "סידור", icon: "clipboard" },
   { href: "/backoffice/new-arrangement", label: "סידור לפי מוצרים", icon: "package" },
-  { href: "/backoffice/order-history", label: "היסטוריית הזמנות", icon: "clock" },
+  // The same day once more, by customer: every customer's arranged lines,
+  // read-only. The source app's "סידור לפי לקוח"; the route kept the path of
+  // the "היסטוריית הזמנות" screen it replaced, so old links still open it.
+  { href: "/backoffice/order-history", label: "סידור לפי לקוח", icon: "clock" },
 ];
 
 const SYSTEM_NAV: Array<{ href: string; label: string; icon: IconName }> = [
