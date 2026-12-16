@@ -58,7 +58,6 @@ export function ArrangedCustomerCard({
     onSettled: () => queryClient.invalidateQueries({ queryKey: recordsKey }),
   });
 
-  const anyPrice = customer.lines.some((line) => line.price !== null);
   const checkedCount = customer.lines.filter((line) => line.checked).length;
 
   return (
@@ -84,11 +83,11 @@ export function ArrangedCustomerCard({
               <TableHead>מוצר</TableHead>
               <TableHead>מגדל</TableHead>
               <TableHead className="text-end">משטחים</TableHead>
-              <TableHead className="w-14 text-center">
+              {/* No heading over the checks (client, 2026-12-17): the
+                  buttons speak for themselves. Named for screen readers. */}
+              <TableHead className="w-14">
                 <span className="sr-only">סימון</span>
-                <Icon name="check" className="mx-auto h-4 w-4" />
               </TableHead>
-              {anyPrice && <TableHead className="text-end">מחיר</TableHead>}
             </tr>
           </TableHeader>
           <TableBody>
@@ -120,11 +119,6 @@ export function ArrangedCustomerCard({
                     <Icon name="check" className="h-4 w-4" />
                   </button>
                 </TableCell>
-                {anyPrice && (
-                  <TableCell className="text-end tabular-nums text-ink-muted">
-                    {line.price ?? ""}
-                  </TableCell>
-                )}
               </TableRow>
             ))}
           </TableBody>

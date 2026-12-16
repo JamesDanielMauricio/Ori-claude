@@ -21,8 +21,8 @@ const DATE_LABEL_FORMAT = new Intl.DateTimeFormat("he-IL", { dateStyle: "long" }
 // (side_bar_v2's "סידור לפי לקוח", tab `arranged history`, reusable
 // "Distributor (customer orders)"): a card for every customer with pallets
 // arranged on the day, each listing what was arranged to them — product,
-// grower, pallets and, when the customer may see it, the price — with a
-// search on the customer's name. The route keeps its old path
+// grower and pallets (the source's price is left off, client 2026-12-17) —
+// with a search on the customer's name. The route keeps its old path
 // (/backoffice/order-history), so links to the screen it replaced still open
 // it.
 //
@@ -56,12 +56,11 @@ export default function ArrangedByCustomerPage() {
   const dayQuery = useQuery(orderHistoryQueries.tradingDay(date));
   const dayId = dayQuery.data?.id;
   const recordsQuery = useQuery(orderHistoryQueries.records(dayId));
-  const pricesQuery = useQuery(orderHistoryQueries.shopShowsPrices(dayId));
   const commentsQuery = useQuery(orderHistoryQueries.customerComments(dayId));
 
   const customers = useMemo(
-    () => groupArrangedByCustomer(recordsQuery.data ?? [], pricesQuery.data ?? false, search),
-    [recordsQuery.data, pricesQuery.data, search],
+    () => groupArrangedByCustomer(recordsQuery.data ?? [], search),
+    [recordsQuery.data, search],
   );
   // Whether the day has anything arranged at all, search aside: "nothing
   // arranged" and "no customer matches the search" are different answers.
@@ -100,19 +99,13 @@ export default function ArrangedByCustomerPage() {
             hint="בחר תאריך אחר בלוח השנה שבסרגל הצד כדי לראות את הסידור שנעשה בו."
           />
         </div>
-      ) : recordsQuery.isLoading || pricesQuery.isLoading || commentsQuery.isLoading ? (
+      ) : recordsQuery.isLoading || commentsQuery.isLoading ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : recordsQuery.isError && !recordsQuery.data ? (
         <QueryError
           what="הסידור של היום"
           onRetry={() => void recordsQuery.refetch()}
           retrying={recordsQuery.isFetching}
-        />
-      ) : pricesQuery.isError && pricesQuery.data === undefined ? (
-        <QueryError
-          what="הגדרות החנות של היום"
-          onRetry={() => void pricesQuery.refetch()}
-          retrying={pricesQuery.isFetching}
         />
       ) : commentsQuery.isError && commentsQuery.data === undefined ? (
         <QueryError
