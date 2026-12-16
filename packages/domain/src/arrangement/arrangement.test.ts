@@ -2282,6 +2282,7 @@ describe("arrangement module", () => {
     // Re-sizing the item keeps its check.
     expect((await arrangeNow(pickProductId, customer.id, 3)).checked).toBe(true);
 
+    expect((await admin.client.rpc("close_shop")).error).toBeNull();
     expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
     await setChecked(false);
     expect(await checkedOf()).toBe(false);
