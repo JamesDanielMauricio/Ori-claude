@@ -229,7 +229,7 @@ async function main() {
   console.log("  arranged every line (Customer 07's cabbage line deliberately short: 2 ordered, 1 arranged)");
 
   await rpc(client, "close_shop", {});
-  await rpc(client, "close_arrangement", {});
+  await rpc(client, "close_arrangement", { p_trading_day_id: STALE_DAY_ID });
   console.log(`  ${STALE_DAY_ID} (2026-08-20) closed`);
 
   console.log("\n== Opening today's trading day (2026-09-08) as the live day ==");

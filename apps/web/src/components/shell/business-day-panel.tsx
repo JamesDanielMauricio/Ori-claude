@@ -1,8 +1,10 @@
 import {
+  closeArrangementInputSchema,
   discardBusinessDayInputSchema,
   initiateBusinessDayInputSchema,
   LIFECYCLE_ERROR_CODES,
   openShopInputSchema,
+  toCloseArrangementRpcArgs,
   toDiscardBusinessDayRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toOpenShopRpcArgs,
@@ -78,11 +80,14 @@ export function BusinessDayPanel() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-  // The day the discard dialog was opened for, frozen at that click. A live
-  // refresh can swap the open day while the dialog is up (another device
-  // discards it and starts a new one); reading `day` at confirm time would
-  // then delete the new day under the old dialog.
-  const [discardTarget, setDiscardTarget] = useState<TradingDayView | null>(null);
+  // The day the close or discard dialog was opened for, frozen at that click.
+  // A live refresh can swap the open day while the dialog is up (another
+  // device closes or discards it and starts a new one); reading `day` at
+  // confirm time would then close or delete the new day under the old
+  // dialog. Both dialogs name this day's date and send its id, and the
+  // database acts on that id only (close_arrangement since 0122,
+  // discard_business_day since 0059).
+  const [closeDayTarget, setCloseDayTarget] = useState<TradingDayView | null>(null);
 
   const openDayQuery = useOpenTradingDay();
   const day = openDayQuery.data ?? null;
@@ -123,8 +128,9 @@ export function BusinessDayPanel() {
     void queryClient.invalidateQueries({ queryKey: shopPanelKeys.all });
   }
 
-  // Shared shape for the three transitions on an ALREADY-existing day
-  // (open shop / close shop / close day): patch its `phase` in place, roll
+  // Shared shape for two transitions on an ALREADY-existing day (open shop /
+  // close shop; close day has its own, which checks the day's id — see
+  // closeDayPhaseOptimistic): patch its `phase` in place, roll
   // back to whatever it was if the server refuses. Starting a day and
   // discarding one don't use it: there is no existing row to patch in the
   // first case and none left afterwards in the second, so both write the
@@ -236,11 +242,23 @@ export function BusinessDayPanel() {
     onSettled: invalidate,
   });
 
-  const closeDayPhaseOptimistic = dayPhaseOptimistic("closed");
+  // Marks the open day closed only if it is still the day being closed: a
+  // stale dialog's click must not show some other day as closed, even for
+  // the moment before the server refuses it.
+  const closeDayPhaseOptimistic = optimisticUpdate<TradingDayView | null, TradingDayView>(
+    queryClient,
+    tradingDayQueries.open().queryKey,
+    (current, target) =>
+      current && current.id === target.id ? { ...current, phase: "closed" } : current,
+  );
 
+  // Takes the day the dialog was opened for (closeDayTarget), never "the
+  // open day now": close_arrangement (0122) closes exactly that day, and
+  // refuses it if it was already closed or is no longer at shop_closed.
   const closeDayMutation = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.rpc("close_arrangement");
+    mutationFn: async (target: TradingDayView) => {
+      const input = closeArrangementInputSchema.parse({ tradingDayId: target.id });
+      const { error } = await supabase.rpc("close_arrangement", toCloseArrangementRpcArgs(input));
       if (error) throw error;
     },
     onMutate: closeDayPhaseOptimistic.onMutate,
@@ -248,10 +266,13 @@ export function BusinessDayPanel() {
       showToast("יום העסקים נסגר.", "success");
       setConfirmAction(null);
     },
-    onError: mergeOnError(closeDayPhaseOptimistic.onError, (error: { message?: string }) => {
-      showToast(`סגירת יום העסקים נכשלה: ${errorMessage(error)}`, "error");
-      setConfirmAction(null);
-    }),
+    onError: mergeOnError(
+      closeDayPhaseOptimistic.onError,
+      (error: { code?: string; message?: string }, target: TradingDayView) => {
+        showToast(`סגירת יום העסקים נכשלה: ${closeDayErrorMessage(error, target)}`, "error");
+        setConfirmAction(null);
+      },
+    ),
     onSettled: invalidate,
   });
 
@@ -260,7 +281,7 @@ export function BusinessDayPanel() {
   // deletes the day and everything it owns, so the date can be started
   // again; it refuses any day that isn't still 'initiated', so a day that
   // went live can never be removed this way. It is passed the id of the day
-  // the dialog was opened for (discardTarget), not "whichever is open", so
+  // the dialog was opened for (closeDayTarget), not "whichever is open", so
   // it deletes exactly the day the dialog named.
   //
   // No optimistic update: this is irreversible, so the panel changes only
@@ -366,6 +387,15 @@ export function BusinessDayPanel() {
   const closeDayEnabled = phase === "initiated" || phase === "shop_closed";
   const closeDayAction: ConfirmAction = phase === "initiated" ? "discardDay" : "closeDay";
 
+  // The close dialog's day is no longer the open day waiting to be closed:
+  // live updates showed it closed on another device, perhaps with a newer
+  // day open since. Not while this panel's own close is in flight: its
+  // optimistic update marks the day closed until the server answers.
+  const closeDayTargetIsStale =
+    closeDayTarget !== null &&
+    !closeDayMutation.isPending &&
+    (!day || day.id !== closeDayTarget.id || day.phase !== "shop_closed");
+
   return (
     <div className="flex flex-col gap-2 border-b border-border bg-surface-muted px-3 py-3">
       {/* The day this whole backoffice area is showing. Picking a date here
@@ -424,7 +454,7 @@ export function BusinessDayPanel() {
           variant="secondary"
           disabled={busy || !closeDayEnabled}
           onClick={() => {
-            if (closeDayAction === "discardDay") setDiscardTarget(day);
+            setCloseDayTarget(day);
             setConfirmAction(closeDayAction);
           }}
           className="w-full"
@@ -502,18 +532,31 @@ export function BusinessDayPanel() {
         />
       </Dialog>
 
+      {/* Names the day it was opened for and closes only that day (see
+          closeDayTarget). Mounted only while open, like the discard dialog
+          below. If that day stops being the open day at shop_closed while
+          the dialog is up (closed from another device), the confirm button
+          turns off and says why. The database refuses such a click anyway
+          (0122); this just tells the person before they press. */}
       <Dialog
         open={confirmAction === "closeDay"}
         onClose={() => setConfirmAction(null)}
         title="סגירת יום עסקים"
       >
-        <ConfirmBody
-          text="הסידור ייסגר סופית, כל רשימות הקטיף להיום ייסגרו, והיום יסתיים. לא ניתן לבטל פעולה זו."
-          confirmLabel="סגור יום עסקים"
-          busy={closeDayMutation.isPending}
-          onCancel={() => setConfirmAction(null)}
-          onConfirm={() => closeDayMutation.mutate()}
-        />
+        {confirmAction === "closeDay" && closeDayTarget && (
+          <ConfirmBody
+            text={`יום העסקים של ${LONG_DATE_FORMAT.format(parseIsoDate(closeDayTarget.trade_date))} ייסגר סופית: הסידור ייסגר, כל רשימות הקטיף של היום ייסגרו, והיום יסתיים. לא ניתן לבטל פעולה זו.`}
+            blockedReason={
+              closeDayTargetIsStale
+                ? "יום העסקים הזה כבר נסגר או השתנה במכשיר אחר, ולכן אי אפשר לסגור אותו מכאן. סגרו את החלון ובדקו את מצב היום."
+                : undefined
+            }
+            confirmLabel="סגור יום עסקים"
+            busy={closeDayMutation.isPending}
+            onCancel={() => setConfirmAction(null)}
+            onConfirm={() => closeDayMutation.mutate(closeDayTarget)}
+          />
+        )}
       </Dialog>
 
       {/* Same title and button as the normal close — it is the same
@@ -526,15 +569,15 @@ export function BusinessDayPanel() {
         onClose={() => setConfirmAction(null)}
         title="סגירת יום עסקים"
       >
-        {confirmAction === "discardDay" && discardTarget && (
+        {confirmAction === "discardDay" && closeDayTarget && (
           <ConfirmBody
-            text={`החנות לא נפתחה ביום העסקים של ${LONG_DATE_FORMAT.format(parseIsoDate(discardTarget.trade_date))}, ולכן סגירתו תמחק אותו לגמרי: רשימות הקטיף שנוצרו למגדלים וכל מה שהוזן בהן יימחקו, והתאריך יתפנה לפתיחה מחדש. לא ניתן לבטל פעולה זו.`}
+            text={`החנות לא נפתחה ביום העסקים של ${LONG_DATE_FORMAT.format(parseIsoDate(closeDayTarget.trade_date))}, ולכן סגירתו תמחק אותו לגמרי: רשימות הקטיף שנוצרו למגדלים וכל מה שהוזן בהן יימחקו, והתאריך יתפנה לפתיחה מחדש. לא ניתן לבטל פעולה זו.`}
             note="הודעות WhatsApp על פתיחת היום שכבר נשלחו למגדלים לא יבוטלו."
             confirmLabel="מחק את יום העסקים"
             danger
             busy={discardMutation.isPending}
             onCancel={() => setConfirmAction(null)}
-            onConfirm={() => discardMutation.mutate(discardTarget.id)}
+            onConfirm={() => discardMutation.mutate(closeDayTarget.id)}
           />
         )}
       </Dialog>
@@ -593,6 +636,7 @@ function ConfirmBody({
   note,
   confirmLabel,
   danger = false,
+  blockedReason,
   busy,
   onCancel,
   onConfirm,
@@ -604,6 +648,9 @@ function ConfirmBody({
   // The red button, for the one confirm here that deletes rather than moves
   // the day forward.
   danger?: boolean;
+  // Why the confirm can't be pressed any more (the day changed while the
+  // dialog was open). Shown in red, and the confirm button turns off.
+  blockedReason?: string | undefined;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -612,11 +659,20 @@ function ConfirmBody({
     <div className="flex flex-col gap-4">
       <p className="text-sm">{text}</p>
       {note && <p className="text-sm text-ink-muted">{note}</p>}
+      {blockedReason && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          {blockedReason}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           ביטול
         </Button>
-        <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
+        <Button
+          variant={danger ? "danger" : "primary"}
+          onClick={onConfirm}
+          disabled={busy || blockedReason !== undefined}
+        >
           {busy ? "מבצע…" : confirmLabel}
         </Button>
       </div>
@@ -652,6 +708,26 @@ function discardErrorMessage(error: { code?: string; message?: string }): string
     return "היום כבר אינו במצב שבו אפשר למחוק אותו — ייתכן שהחנות נפתחה בינתיים.";
   }
   if (error.code === LIFECYCLE_ERROR_CODES.NOT_FOUND) return "יום המסחר כבר לא קיים.";
+  return errorMessage(error);
+}
+
+// The toast text for a refused close (close_arrangement, 0122). The refusals
+// a person can meet name the day the dialog was for, and say that no other
+// day was touched: the database acts on that day's id only.
+function closeDayErrorMessage(
+  error: { code?: string; message?: string },
+  target: TradingDayView,
+): string {
+  const date = SHORT_DATE_FORMAT.format(parseIsoDate(target.trade_date));
+  if (error.code === LIFECYCLE_ERROR_CODES.INVALID_STATE) {
+    if (error.message?.startsWith("INVALID_STATE: the trading day of")) {
+      return `יום העסקים של ${date} כבר נסגר, כנראה במכשיר אחר. שום יום אחר לא נסגר. רעננו את הדף ובדקו את מצב היום.`;
+    }
+    return `יום העסקים של ${date} לא מוכן לסגירה (החנות שלו לא סגורה), ולכן לא נסגר שום יום. רעננו את הדף ובדקו את מצב היום.`;
+  }
+  if (error.code === LIFECYCLE_ERROR_CODES.NOT_FOUND) {
+    return `יום העסקים של ${date} כבר לא קיים, ולכן לא נסגר שום יום.`;
+  }
   return errorMessage(error);
 }
 

@@ -10,6 +10,7 @@ import {
   dailyPickProducts,
   dailyPicks,
   growerProducts,
+  lifecycleSessions,
   notificationOutbox,
   orderSubmissionLogs,
   productVarieties,
@@ -27,6 +28,8 @@ import {
   signInTestUser,
 } from "@ori/domain/auth/testing";
 import {
+  LIFECYCLE_ERROR_CODES,
+  toCloseArrangementRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toUpdatePickProductPalletsRpcArgs,
 } from "@ori/domain/lifecycle-engine";
@@ -42,7 +45,7 @@ import {
 } from "@ori/domain/lifecycle-engine/testing";
 import { PRICE_TYPES } from "@ori/shared/price-type";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -91,13 +94,16 @@ describe("arrangement module", () => {
   // arrangement rows exist) with one grower pick line and one customer
   // order line for the same variety, and returns everything a test needs
   // to pair them via create_arrangement_record.
-  async function setUpDayWithSupplyAndDemand(palletsPicked: number, palletsOrdered: number) {
+  async function setUpDayWithSupplyAndDemand(
+    palletsPicked: number,
+    palletsOrdered: number,
+    tradeDate = new Date().toISOString().slice(0, 10),
+  ) {
     const grower = await createTestGrowerWithProduct();
     cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
     const customer = await createTestCompany(`לקוח בדיקה ${crypto.randomUUID()}`, "customer");
     cleanupFns.push(() => deleteTestCompany(customer.id));
 
-    const tradeDate = new Date().toISOString().slice(0, 10);
     const initiate = await admin.client.rpc(
       "initiate_business_day",
       toInitiateBusinessDayRpcArgs({ tradeDate }),
@@ -135,6 +141,12 @@ describe("arrangement module", () => {
     );
 
     return { day, grower, customer, pickProductId: pickLine!.id, orderProductId: orderLine.id };
+  }
+
+  // "סגירת יום עסקים" for one day, as the office's panel calls it: since
+  // migration 0122 close_arrangement closes only the day it is given.
+  function closeDay(tradingDayId: string) {
+    return admin.client.rpc("close_arrangement", toCloseArrangementRpcArgs({ tradingDayId }));
   }
 
   it("create_arrangement_record blocks over-allocation against the pick line's own pallets_picked ceiling", async () => {
@@ -666,7 +678,7 @@ describe("arrangement module", () => {
     const { day, pickProductId, customer } = await setUpDayWithSupplyAndDemand(5, 3);
     const closeShop = await admin.client.rpc("close_shop");
     expect(closeShop.error).toBeNull();
-    const closeArrangement = await admin.client.rpc("close_arrangement");
+    const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
     const saved = await admin.client.rpc(
@@ -1571,7 +1583,7 @@ describe("arrangement module", () => {
   it("save_arrangement_changes is refused once the arrangement has closed", async () => {
     const { day, pickProductId: line, customer } = await setUpDayWithSupplyAndDemand(5, 3);
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
 
     const saved = await saveChanges(day.id, [
       {
@@ -1777,6 +1789,197 @@ describe("arrangement module", () => {
     expect(recreated.error).toBeNull();
   }, 30000);
 
+  // Everything close_arrangement writes for one day, read straight from the
+  // database (no row-level security in the way). Outbox rows are compared
+  // without their delivery columns (status, attempts, claims), which the
+  // WhatsApp sender may update at any moment; what matters here is that no
+  // row was added, removed or rewritten.
+  async function closeDayFootprint(tradingDayId: string, varietyId: string) {
+    const [day] = await db.select().from(tradingDays).where(eq(tradingDays.id, tradingDayId));
+    const picks = await db
+      .select()
+      .from(dailyPicks)
+      .where(eq(dailyPicks.tradingDayId, tradingDayId))
+      .orderBy(dailyPicks.id);
+    const pickLines =
+      picks.length === 0
+        ? []
+        : await db
+            .select()
+            .from(dailyPickProducts)
+            .where(
+              inArray(
+                dailyPickProducts.dailyPickId,
+                picks.map((pick) => pick.id),
+              ),
+            )
+            .orderBy(dailyPickProducts.id);
+    const arrangements = await db
+      .select()
+      .from(dailyArrangements)
+      .where(eq(dailyArrangements.tradingDayId, tradingDayId));
+    const records =
+      arrangements.length === 0
+        ? []
+        : await db
+            .select()
+            .from(arrangementRecords)
+            .where(
+              inArray(
+                arrangementRecords.dailyArrangementId,
+                arrangements.map((arrangement) => arrangement.id),
+              ),
+            )
+            .orderBy(arrangementRecords.id);
+    const sessions = await db
+      .select()
+      .from(lifecycleSessions)
+      .where(eq(lifecycleSessions.tradingDayId, tradingDayId))
+      .orderBy(lifecycleSessions.id);
+    const outbox = await db
+      .select({
+        id: notificationOutbox.id,
+        templateKey: notificationOutbox.templateKey,
+        recipientType: notificationOutbox.recipientType,
+        recipientCompanyId: notificationOutbox.recipientCompanyId,
+        payload: notificationOutbox.payload,
+        createdAt: notificationOutbox.createdAt,
+      })
+      .from(notificationOutbox)
+      .where(eq(notificationOutbox.tradingDayId, tradingDayId))
+      .orderBy(notificationOutbox.id);
+    const bellAlerts = await db
+      .select()
+      .from(alerts)
+      .where(eq(alerts.displayRecordId, tradingDayId))
+      .orderBy(alerts.id);
+    const [variety] = await db
+      .select({ highlightPriceFluctuations: productVarieties.highlightPriceFluctuations })
+      .from(productVarieties)
+      .where(eq(productVarieties.id, varietyId));
+    return { day, picks, pickLines, arrangements, records, sessions, outbox, bellAlerts, variety };
+  }
+
+  // Migration 0122, the acceptance test of the code review that found the bug
+  // (2026-12-17). "סגירת יום עסקים" used to call close_arrangement() with no
+  // day, and the function closed whichever day was open. A dialog opened for
+  // day A and confirmed after A was closed elsewhere and day B had reached
+  // shop_closed closed B. The dialog now sends A's id (BusinessDayPanel's
+  // closeDayTarget), and the function acts on that day only.
+  it("close_arrangement closes only the day it names: a stale confirm for a closed day leaves the next day untouched", async () => {
+    // The other office session, made first so its user is removed after the
+    // days that name it (cleanup runs last-in, first-out).
+    const otherCompany = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(otherCompany.id));
+    const otherProfile = await createTestProfile({
+      companyId: otherCompany.id,
+      role: "backoffice",
+    });
+    cleanupFns.push(() => deleteTestUser(otherProfile.userId));
+    const otherSession = await signInTestUser(otherProfile.email, otherProfile.password);
+
+    // Day A reaches shop_closed, and the close dialog is opened for it: it
+    // keeps A's id and date.
+    const { day: dayA } = await setUpDayWithSupplyAndDemand(5, 5);
+    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    const dialogForA = { tradingDayId: dayA.id, tradeDate: dayA.trade_date };
+
+    // Another session closes A.
+    const closeAElsewhere = await otherSession.rpc(
+      "close_arrangement",
+      toCloseArrangementRpcArgs({ tradingDayId: dayA.id }),
+    );
+    expect(closeAElsewhere.error).toBeNull();
+
+    // Day B is started on the next date, opened, given an arranged pallet on
+    // a sent order (so closing it WOULD queue messages), and its shop closed.
+    const nextDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const {
+      day: dayB,
+      grower: growerB,
+      customer: customerB,
+      pickProductId,
+      orderProductId,
+    } = await setUpDayWithSupplyAndDemand(5, 5, nextDate);
+    const arranged = await admin.client.rpc(
+      "create_arrangement_record",
+      toCreateArrangementRecordRpcArgs({
+        dailyPickProductId: pickProductId,
+        dailyOrderProductId: orderProductId,
+        quantityPallets: 3,
+      }),
+    );
+    expect(arranged.error).toBeNull();
+    await db
+      .update(dailyOrders)
+      .set({ status: "submitted" })
+      .where(
+        and(eq(dailyOrders.tradingDayId, dayB.id), eq(dailyOrders.customerCompanyId, customerB.id)),
+      );
+    // A product flag only a successful close clears (for every product).
+    await db
+      .update(productVarieties)
+      .set({ highlightPriceFluctuations: true })
+      .where(eq(productVarieties.id, growerB.varietyId));
+    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+
+    const before = await closeDayFootprint(dayB.id, growerB.varietyId);
+    expect(before.day?.phase).toBe("shop_closed");
+    expect(before.variety?.highlightPriceFluctuations).toBe(true);
+
+    // A's old dialog is confirmed: refused, naming A's date.
+    const stale = await closeDay(dialogForA.tradingDayId);
+    expect(stale.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
+    expect(stale.error?.message).toBe(
+      `INVALID_STATE: the trading day of ${dialogForA.tradeDate} is already closed`,
+    );
+    // B's phase, stock, picks, arrangement, lifecycle log, outbox and bell
+    // alerts are exactly as they were.
+    expect(await closeDayFootprint(dayB.id, growerB.varietyId)).toEqual(before);
+
+    // A page still running the code from before 0122 calls the no-argument
+    // form (left out of the generated types on purpose, hence the untyped
+    // client): refused with a Hebrew "refresh", nothing written.
+    const fromOldPage = await (admin.client as unknown as SupabaseClient).rpc("close_arrangement");
+    expect(fromOldPage.error?.code).toBe(LIFECYCLE_ERROR_CODES.REFRESH_REQUIRED);
+    expect(fromOldPage.error?.message).toContain("רעננו את הדף");
+    expect(await closeDayFootprint(dayB.id, growerB.varietyId)).toEqual(before);
+
+    // A's own close happened once, by the other session, and nothing since.
+    const sessionsOfA = await db
+      .select()
+      .from(lifecycleSessions)
+      .where(eq(lifecycleSessions.tradingDayId, dayA.id));
+    expect(sessionsOfA.filter((session) => session.sessionType === "end_the_day")).toEqual([
+      expect.objectContaining({ performedBy: otherProfile.userId }),
+    ]);
+
+    // A fresh dialog for B closes B normally.
+    const closeB = await closeDay(dayB.id);
+    expect(closeB.error).toBeNull();
+    expect(closeB.data).toMatchObject({
+      trading_day_id: dayB.id,
+      session_type: "end_the_day",
+      performed_by: admin.userId,
+    });
+    const after = await closeDayFootprint(dayB.id, growerB.varietyId);
+    expect(after.day?.phase).toBe("closed");
+    expect(after.arrangements.map((arrangement) => arrangement.status)).toEqual(["closed"]);
+    expect(after.picks.length).toBeGreaterThan(0);
+    expect(after.picks.every((pick) => pick.status === "closed")).toBe(true);
+    // B's stock was closed out: 5 picked, 3 arranged, 2 left at end of day.
+    expect(after.pickLines.find((line) => line.id === pickProductId)?.endOfDayLeftoverPallets).toBe(
+      "2.00",
+    );
+    expect(after.sessions.filter((session) => session.sessionType === "end_the_day")).toHaveLength(
+      1,
+    );
+    expect(after.outbox.map((row) => row.templateKey)).toEqual(
+      expect.arrayContaining(["close_arrangement_customer", "close_arrangement_grower"]),
+    );
+    expect(after.variety?.highlightPriceFluctuations).toBe(false);
+  }, 60000);
+
   it("close_arrangement closes the day even when an arranged product has no price or price range, leaving that record's price empty", async () => {
     const { day, customer, pickProductId, orderProductId } = await setUpDayWithSupplyAndDemand(
       5,
@@ -1814,7 +2017,7 @@ describe("arrangement module", () => {
     const closeShop = await admin.client.rpc("close_shop");
     expect(closeShop.error).toBeNull();
 
-    const closeArrangement = await admin.client.rpc("close_arrangement");
+    const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
     // The day really closed: the trading day, its arrangement and every pick.
@@ -1916,7 +2119,7 @@ describe("arrangement module", () => {
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
 
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
 
     const closingAlerts = async () =>
       (
@@ -1979,7 +2182,7 @@ describe("arrangement module", () => {
     const closeShop = await admin.client.rpc("close_shop");
     expect(closeShop.error).toBeNull();
 
-    const closeArrangement = await admin.client.rpc("close_arrangement");
+    const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
     const { data: recordAfter } = await admin.client
@@ -2025,7 +2228,7 @@ describe("arrangement module", () => {
       .set({ status: "submitted" })
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
 
     const { data: record } = await admin.client
       .from("arrangement_records")
@@ -2065,7 +2268,7 @@ describe("arrangement module", () => {
       .set({ status: "submitted" })
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
 
     const { data: record } = await admin.client
       .from("arrangement_records")
@@ -2123,7 +2326,7 @@ describe("arrangement module", () => {
 
     const closeShop = await admin.client.rpc("close_shop");
     expect(closeShop.error).toBeNull();
-    const closeArrangement = await admin.client.rpc("close_arrangement");
+    const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
     const { data: outboxRows } = await admin.client
@@ -2181,7 +2384,7 @@ describe("arrangement module", () => {
 
     const closeShop = await admin.client.rpc("close_shop");
     expect(closeShop.error).toBeNull();
-    const closeArrangement = await admin.client.rpc("close_arrangement");
+    const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
     const { data: outboxRows } = await admin.client
@@ -2227,7 +2430,7 @@ describe("arrangement module", () => {
     expect((await sales()).map((row) => row.recipient_company_id).sort()).toEqual([grower.companyId, transporter.id].sort());
 
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
     expect(await sales()).toHaveLength(2);
   }, 30000);
 
@@ -2256,7 +2459,7 @@ describe("arrangement module", () => {
   // "סידור לפי לקוח" (migration 0120, client's request 2026-12-16): a check on
   // each arranged item, and the office's comment on each customer for the day.
   it("the office checks an arranged item and clears it, the check survives a new quantity, and it can be set after the day closes", async () => {
-    const { pickProductId, customer } = await setUpDayWithSupplyAndDemand(10, 3);
+    const { day, pickProductId, customer } = await setUpDayWithSupplyAndDemand(10, 3);
     const record = await arrangeNow(pickProductId, customer.id, 2);
     expect(record.checked).toBe(false);
 
@@ -2283,7 +2486,7 @@ describe("arrangement module", () => {
     expect((await arrangeNow(pickProductId, customer.id, 3)).checked).toBe(true);
 
     expect((await admin.client.rpc("close_shop")).error).toBeNull();
-    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    expect((await closeDay(day.id)).error).toBeNull();
     await setChecked(false);
     expect(await checkedOf()).toBe(false);
     await setChecked(true);

@@ -4,9 +4,10 @@ import { z } from "zod";
 
 // One schema + `toRpcArgs` mapper per lifecycle Postgres function
 // (packages/db/migrations/0011_lifecycle-functions.sql), mirroring the
-// reference-data module's pattern. `close_shop`/`close_arrangement` take
-// no arguments — there's nothing to build here for them; the client calls
-// `supabase.rpc("close_shop")` directly.
+// reference-data module's pattern. `close_shop` takes no arguments, so
+// there's nothing to build here for it; the client calls
+// `supabase.rpc("close_shop")` directly. `close_arrangement` names its day
+// since migration 0122 (closeArrangementInputSchema below).
 
 export const initiateBusinessDayInputSchema = z.object({
   tradeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected an ISO date (YYYY-MM-DD)"),
@@ -35,6 +36,19 @@ export const discardBusinessDayInputSchema = z.object({
 export type DiscardBusinessDayInput = z.infer<typeof discardBusinessDayInputSchema>;
 
 export function toDiscardBusinessDayRpcArgs(input: DiscardBusinessDayInput) {
+  return { p_trading_day_id: input.tradingDayId };
+}
+
+// close_arrangement (0122): "סגירת יום עסקים" after the shop has closed.
+// Takes the id of the day the confirm dialog was opened for, like
+// discard_business_day, so a dialog left open can never close a day that
+// started after it opened.
+export const closeArrangementInputSchema = z.object({
+  tradingDayId: z.string().uuid(),
+});
+export type CloseArrangementInput = z.infer<typeof closeArrangementInputSchema>;
+
+export function toCloseArrangementRpcArgs(input: CloseArrangementInput) {
   return { p_trading_day_id: input.tradingDayId };
 }
 
@@ -121,4 +135,6 @@ export const LIFECYCLE_ERROR_CODES = {
   INVALID_STATE: "P0007",
   /** update_pick_product_pallets: a negative pallet count. */
   INVALID_INPUT: "P0008",
+  /** The no-argument close_arrangement() (retired in 0122): a page from before 0122 must be refreshed. Nothing was written. */
+  REFRESH_REQUIRED: "P0010",
 } as const;
