@@ -139,6 +139,20 @@ test.describe("Customer — order + history", () => {
     const familyToggle = familyItem.locator("button[aria-expanded]").first();
     await expect(familyToggle).toBeVisible();
 
+    // The product search at the top of the customer's screen (client's
+    // request, 2026-12-16). This family's own name finds it, opened so its
+    // products show without a tap, and a name nothing has finds nothing.
+    // Emptied again before the order is filled in, so the steps below see
+    // the catalogue as it opens.
+    const productSearch = page.getByRole("searchbox", { name: "חיפוש מוצר" });
+    await productSearch.fill(familyName);
+    await expect(familyToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(familyItem.getByRole("spinbutton")).toHaveCount(1);
+    await productSearch.fill("אין-מוצר-כזה-בקטלוג");
+    await expect(page.getByText("אין מוצרים שתואמים לחיפוש.")).toBeVisible();
+    await productSearch.fill("");
+    await expect(familyToggle).toHaveAttribute("aria-expanded", "false");
+
     // Rows render collapsed (image + name + chevron); the quantity box and
     // comment control only exist once a row is expanded. The quantity is a
     // typed number in steps of 0.1 (workbook Task 35), with the most the
