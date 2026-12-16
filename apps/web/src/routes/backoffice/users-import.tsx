@@ -255,7 +255,7 @@ export default function BulkImportUsersPage() {
             <TableBody>
               {bulkCreate.data.map((result) => (
                 <TableRow key={result.email}>
-                  <TableCell dir="ltr" className="text-left">
+                  <TableCell dir="ltr" className="text-right">
                     {result.email}
                   </TableCell>
                   <TableCell>
@@ -269,7 +269,7 @@ export default function BulkImportUsersPage() {
                       </StatusPill>
                     )}
                   </TableCell>
-                  <TableCell dir="ltr" className="max-w-xs truncate text-left font-mono text-xs">
+                  <TableCell dir="ltr" className="max-w-xs truncate text-right font-mono text-xs">
                     {result.status === "created" ? result.recoveryLink : ""}
                   </TableCell>
                 </TableRow>

@@ -114,26 +114,35 @@ export function ProductStrip({
                 className="min-w-[4.5rem]"
                 title={stat.hint}
               >
-                <p
-                  aria-hidden
-                  className="text-xs font-semibold tracking-[0.08em] text-ink-subtle"
-                >
+                <p aria-hidden className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
                   {stat.label}
                 </p>
+                {/* The numeral reads left to right (a minus sign stays in
+                    front) inside a <bdi>, not with dir="ltr" on the <p>: a
+                    left-to-right paragraph also aligns to the LEFT, which put
+                    every figure at the far edge from its Hebrew label. */}
                 <p
                   className={`font-display mt-1 text-2xl leading-none ${
-                    negative ? "text-danger" : stat.key === "overbookingAllowed" ? "text-warning" : "text-ink"
+                    negative
+                      ? "text-danger"
+                      : stat.key === "overbookingAllowed"
+                        ? "text-warning"
+                        : "text-ink"
                   }`}
-                  dir="ltr"
                 >
-                  {value === null ? "—" : formatPallets(value)}
+                  <bdi dir="ltr">{value === null ? "—" : formatPallets(value)}</bdi>
                 </p>
               </div>
             );
           })}
 
           {product && (
-            <div role="group" aria-label="מחיר" className="min-w-[4.5rem]" title="המחיר הנוכחי של המוצר">
+            <div
+              role="group"
+              aria-label="מחיר"
+              className="min-w-[4.5rem]"
+              title="המחיר הנוכחי של המוצר"
+            >
               <p aria-hidden className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
                 מחיר
               </p>
