@@ -225,7 +225,14 @@ create policy trading_day_changes_read_by_operators on audit.trading_day_changes
 -- The migration role may act as ori_audit_writer until the end of this file
 -- (section 7 takes it back): it needs that to hand the function over, and, on
 -- a second run of this file, to replace the function the writer then owns.
-grant ori_audit_writer to current_user;
+-- The migration role is named through format(), never as CURRENT_USER: on the
+-- Supabase stack, `grant <role> to current_user` dropped the connection (CI,
+-- 2026-12-17), and spelling the name out avoids that.
+do $$
+begin
+  execute pg_catalog.format('grant ori_audit_writer to %I', current_user);
+end;
+$$;
 
 create or replace function audit.record_trading_day_change()
 returns trigger
@@ -452,6 +459,14 @@ revoke execute on function audit.record_trading_day_change() from public, anon, 
 
 grant create on schema audit to ori_audit_writer;
 alter function audit.record_trading_day_change() owner to ori_audit_writer;
-grant execute on function audit.record_trading_day_change() to current_user;
+do $$
+begin
+  execute pg_catalog.format('grant execute on function audit.record_trading_day_change() to %I', current_user);
+end;
+$$;
 revoke create on schema audit from ori_audit_writer;
-revoke ori_audit_writer from current_user;
+do $$
+begin
+  execute pg_catalog.format('revoke ori_audit_writer from %I', current_user);
+end;
+$$;
