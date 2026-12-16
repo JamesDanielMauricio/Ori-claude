@@ -92,4 +92,18 @@ describe("the database's limits (0109) match the screens' (packages/shared/src/l
       expect(checkOf(name)).toBe(`char_length(comment) <= ${MAX_COMMENT_LENGTH}`);
     }
   });
+
+  // The office's comment on a customer for the day (migration 0120) keeps the
+  // same limit: its box on "סידור לפי לקוח" stops at MAX_COMMENT_LENGTH.
+  it("the office's comment on a customer (0120): up to MAX_COMMENT_LENGTH characters", () => {
+    const comments = readFileSync(
+      new URL("../migrations/0120_arranged-by-customer-comments-and-checks.sql", import.meta.url),
+      "utf8",
+    );
+    expect(
+      /constraint arranged_customer_comments_comment_length check \(([^;]*?)\),/.exec(
+        comments,
+      )?.[1],
+    ).toBe(`char_length(comment) <= ${MAX_COMMENT_LENGTH}`);
+  });
 });

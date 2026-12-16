@@ -5,8 +5,9 @@ import { createClient } from "@/lib/supabase/client";
 
 // Server reads behind the backoffice's "סידור לפי לקוח" screen (route
 // /backoffice/order-history): one date → its trading day → every
-// arrangement record of that day, with its customer, grower and product,
-// and whether the day's shop shows prices. Each defined once — key + fetch
+// arrangement record of that day, with its customer, grower, product and
+// check (migration 0120), whether the day's shop shows prices, and the
+// office's comment on each customer for the day (0120). Each defined once — key + fetch
 // together; see lib/queries/trading-day.ts for why the keys matter. RLS
 // (arrangement_records_select_backoffice and the other backoffice read
 // policies) is what scopes these to the backoffice role.
@@ -25,6 +26,8 @@ export interface ArrangedRecordRow {
   price_range_from: number | null;
   price_range_to: number | null;
   price_type: string | null;
+  // The office's check on the item (migration 0120).
+  checked: boolean;
   companies: { name: string; can_see_product_prices: boolean | null } | null;
   daily_pick_products: {
     product_varieties: ArrangedVariety | null;
@@ -65,7 +68,7 @@ export const orderHistoryQueries = {
           createClient()
             .from("arrangement_records")
             .select(
-              "id, customer_company_id, quantity_pallets, price, price_range_from, price_range_to, price_type, daily_arrangements!inner(trading_day_id), companies(name, can_see_product_prices), daily_pick_products(product_varieties(name, sizes, product_families(name)), daily_picks(companies(name)))",
+              "id, customer_company_id, quantity_pallets, price, price_range_from, price_range_to, price_type, checked, daily_arrangements!inner(trading_day_id), companies(name, can_see_product_prices), daily_pick_products(product_varieties(name, sizes, product_families(name)), daily_picks(companies(name)))",
             )
             .eq("daily_arrangements.trading_day_id", dayId!)
             .gt("quantity_pallets", 0)
@@ -73,6 +76,24 @@ export const orderHistoryQueries = {
             .range(from, to),
         );
         return rows.map(({ daily_arrangements: _day, ...row }) => row);
+      },
+    });
+  },
+
+  // The office's comment on each customer for the day (migration 0120), by
+  // customer id. Office only: RLS shows this table to backoffice and to no
+  // one else.
+  customerComments(dayId: string | undefined) {
+    return queryOptions({
+      queryKey: ["order-history", "customer-comments", dayId],
+      enabled: !!dayId,
+      queryFn: async (): Promise<Record<string, string>> => {
+        const { data, error } = await createClient()
+          .from("arranged_customer_comments")
+          .select("customer_company_id, comment")
+          .eq("trading_day_id", dayId!);
+        if (error) throw error;
+        return Object.fromEntries(data.map((row) => [row.customer_company_id, row.comment]));
       },
     });
   },

@@ -230,6 +230,10 @@ the distributor — this exercises the actual close-out sequence.
       product, its grower and the pallets; the price shows only when the customer may see prices,
       the record has a price type and the day's shop shows prices. The search narrows the cards by
       customer name. A date with no trading day shows a sensible empty state, not an error.
+      The ✓ beside an item's pallets turns its row green and back at once, and stays after a
+      reload and on another office device; the card counts "סומנו N מתוך M". Each card's הערה box
+      saves on Enter or leaving it ("נשמר"), Esc undoes the typing, and emptying it removes the
+      comment. A customer never sees these comments.
 - [ ] **In-app alerts** — after closing, the affected growers/customers see a new unread alert
       (bell badge) the next time they're signed in, and tapping it navigates to the right screen
       (their order history / pick screen) with the badge clearing.

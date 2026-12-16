@@ -70,9 +70,19 @@ export function TableBody({ children }: { children: ReactNode }) {
 // underneath it. Named deliberately: a bare `group` here would also fire
 // every unnamed `group-hover:` inside any row in the app, e.g. the
 // arrangement records table's chevron, which means to follow its own button.
-export function TableRow({ children }: { children: ReactNode }) {
+// `className` adds to the row's own classes, e.g. a background for a row in a
+// state of its own (a checked item on "סידור לפי לקוח").
+export function TableRow({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <tr className="group/row transition-[background-color,box-shadow] duration-150 hover:bg-accent-soft/55 hover:shadow-[inset_-3px_0_0_var(--color-accent)]">
+    <tr
+      className={`group/row transition-[background-color,box-shadow] duration-150 hover:bg-accent-soft/55 hover:shadow-[inset_-3px_0_0_var(--color-accent)] ${className}`}
+    >
       {children}
     </tr>
   );

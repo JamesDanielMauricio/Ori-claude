@@ -1,4 +1,4 @@
-import { numeric, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, numeric, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { companies } from "./company";
 import { dailyArrangements } from "./daily-arrangement";
@@ -44,6 +44,9 @@ export const arrangementRecords = pgTable("arrangement_records", {
   // copied from its product by close_arrangement's price-population step.
   // It decides what the closing message shows.
   priceType: priceTypeEnum("price_type"),
+  // The office's check on the item on "סידור לפי לקוח" (migration 0120):
+  // display only, nothing else reads it.
+  checked: boolean("checked").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

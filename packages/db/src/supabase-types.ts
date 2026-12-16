@@ -762,6 +762,42 @@ export type Database = {
           },
         ];
       };
+      arranged_customer_comments: {
+        Row: {
+          trading_day_id: string;
+          customer_company_id: string;
+          comment: string;
+          updated_at: string;
+        };
+        Insert: {
+          trading_day_id: string;
+          customer_company_id: string;
+          comment: string;
+          updated_at?: string;
+        };
+        Update: {
+          trading_day_id?: string;
+          customer_company_id?: string;
+          comment?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "arranged_customer_comments_customer_company_id_fkey";
+            columns: ["customer_company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "arranged_customer_comments_trading_day_id_fkey";
+            columns: ["trading_day_id"];
+            isOneToOne: false;
+            referencedRelation: "trading_days";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       arrangement_records: {
         Row: {
           id: string;
@@ -774,6 +810,7 @@ export type Database = {
           price_range_from: number | null;
           price_range_to: number | null;
           price_type: Database["public"]["Enums"]["price_type"] | null;
+          checked: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -788,6 +825,7 @@ export type Database = {
           price_range_from?: number | null;
           price_range_to?: number | null;
           price_type?: Database["public"]["Enums"]["price_type"] | null;
+          checked?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -802,6 +840,7 @@ export type Database = {
           price_range_from?: number | null;
           price_range_to?: number | null;
           price_type?: Database["public"]["Enums"]["price_type"] | null;
+          checked?: boolean;
           created_at?: string;
           updated_at?: string;
         };
