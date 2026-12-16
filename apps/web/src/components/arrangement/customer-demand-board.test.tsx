@@ -299,4 +299,27 @@ describe("CustomerDemandBoard: the family's middle group", () => {
     expect(html).toContain(`>${MIDDLE_RULE}<`);
     expect(html).toContain(`>${RULE}<`);
   });
+
+  // A sent order is the normal state on this board, so its card carries no
+  // "נשלחה" chip (James, 2026-12-16); the other states still say what they are.
+  it("shows no status chip for a sent order, and still shows one for an open order", () => {
+    const html = render({
+      customers: [{ ...customers[0]!, status: "submitted" }, customers[2]!],
+    });
+    const sent = html.slice(html.indexOf("aria-label=\"אברהם שיווק\""), html.indexOf("aria-label=\"אברבנאל\""));
+    expect(sent).not.toContain("נשלחה");
+    expect(html).toContain("פתוחה");
+  });
+
+  // The arranged number stays orange even once the line is fully arranged
+  // (James, 2026-12-16): green read as a status it is not.
+  it("draws the arranged number orange, also on a fully arranged line", () => {
+    const full = customers[0]!;
+    const html = render({
+      customers: [{ ...full, allocated: 1, lines: [{ ...full.lines[0]!, allocated: 1 }] }],
+    });
+    const stats = html.slice(html.indexOf("title=\"הוזמן 1, חולק 1\""));
+    expect(stats).toMatch(/^[^]*?<span class="font-semibold text-warning">1<\/span>/);
+    expect(stats.slice(0, stats.indexOf("</span></span>"))).not.toContain("text-accent");
+  });
 });

@@ -57,7 +57,6 @@ export interface ArrangeRequest {
 
 const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   open: { label: "פתוחה", tone: "neutral" },
-  submitted: { label: "נשלחה", tone: "accent" },
   closed: { label: "סגורה", tone: "neutral" },
 };
 
@@ -370,7 +369,13 @@ function CustomerCard({
       return next;
     });
 
-  const status = ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" };
+  // No chip for a sent order (James, 2026-12-16): on this board that is the
+  // normal state, so "נשלחה" on almost every card said nothing. An open or
+  // closed order still gets its chip — that one is worth noticing.
+  const status =
+    customer.status === "submitted"
+      ? null
+      : (ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" });
   const outstanding = roundPallets(customer.ordered - customer.allocated);
   const inOrderingSection = section === "ordering";
 
@@ -452,7 +457,7 @@ function CustomerCard({
             {outstanding > 0 && (
               <StatusPill tone="warning">חסר {formatPallets(outstanding)}</StatusPill>
             )}
-            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            {status && <StatusPill tone={status.tone}>{status.label}</StatusPill>}
           </div>
         </div>
 
@@ -616,12 +621,10 @@ function OrderLineRow({
       )}
       <span className="font-semibold text-ink">{formatPallets(line.ordered)}</span>
       <span aria-hidden className="whitespace-pre">   </span>
-      {/* Green only once this line is fully covered — the one status worth a
-          distinct color. Short of that, arranged and not-yet-arranged both
-          read as the same dark orange: still needs attention, whether that's
-          "partially done" or "not started" is a distinction this readout no
-          longer draws. */}
-      <span className={`font-semibold ${covered ? "text-accent" : "text-warning"}`}>
+      {/* Always orange, fully arranged or not (James, 2026-12-16): the
+          number is what was arranged, set apart from the order beside it —
+          the green it used to turn on a covered line read as a status. */}
+      <span className="font-semibold text-warning">
         {formatPallets(line.allocated)}
       </span>
     </span>
