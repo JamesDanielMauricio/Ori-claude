@@ -121,13 +121,20 @@ export function ProductStrip({
                 <p aria-hidden className="text-xs font-semibold text-ink-subtle">
                   {stat.label}
                 </p>
+                {/* The numeral reads left to right (a minus sign stays in
+                    front) inside a <bdi>, not with dir="ltr" on the <p>: a
+                    left-to-right paragraph also aligns to the LEFT, which
+                    once put each figure at the far edge from its label. */}
                 <p
                   className={`font-display text-lg leading-none ${
-                    negative ? "text-danger" : stat.key === "overbookingAllowed" ? "text-warning" : "text-ink"
+                    negative
+                      ? "text-danger"
+                      : stat.key === "overbookingAllowed"
+                        ? "text-warning"
+                        : "text-ink"
                   }`}
-                  dir="ltr"
                 >
-                  {value === null ? "—" : formatPallets(value)}
+                  <bdi dir="ltr">{value === null ? "—" : formatPallets(value)}</bdi>
                 </p>
               </div>
             );

@@ -99,8 +99,10 @@ function AverageCard({
       {value === null ? (
         <Skeleton className="mt-3 h-8 w-16" />
       ) : (
-        <p className="mt-2.5 font-display text-2xl leading-none text-ink tabular-nums" dir="ltr">
-          {AVERAGE_FORMAT.format(value)}
+        // <bdi>, not dir="ltr" on the <p>: a left-to-right paragraph
+        // aligns left, away from the label above it.
+        <p className="mt-2.5 font-display text-2xl leading-none text-ink tabular-nums">
+          <bdi dir="ltr">{AVERAGE_FORMAT.format(value)}</bdi>
         </p>
       )}
     </div>

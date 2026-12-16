@@ -225,10 +225,11 @@ the distributor — this exercises the actual close-out sequence.
       every active customer's order status for the day, open a customer, edit or create their order
       on their behalf (same underlying editor as the customer's own order screen), and send a
       reminder — the reminder is disabled once that customer's order is already submitted.
-- [ ] **Order History** (`/backoffice/order-history`, read-only): picking a past date shows every
-      customer order for that date; drilling into one shows ordered-vs-arranged pallets per line
-      side by side — a mismatch (dispute case) is visible, not hidden. A date with no trading day
-      shows a sensible empty state, not an error.
+- [ ] **סידור לפי לקוח** (`/backoffice/order-history`, read-only; it replaced "Order History"):
+      picking a date shows a card for every customer with pallets arranged that day, each row a
+      product, its grower and the pallets; the price shows only when the customer may see prices,
+      the record has a price type and the day's shop shows prices. The search narrows the cards by
+      customer name. A date with no trading day shows a sensible empty state, not an error.
 - [ ] **In-app alerts** — after closing, the affected growers/customers see a new unread alert
       (bell badge) the next time they're signed in, and tapping it navigates to the right screen
       (their order history / pick screen) with the badge clearing.

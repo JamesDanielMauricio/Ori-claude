@@ -268,7 +268,9 @@ function MetricCard({
         <p className="mt-2.5 text-sm text-ink-subtle">— לא נטען</p>
       ) : (
         <>
-          <p className="mt-2.5 flex items-baseline gap-1" dir="ltr">
+          {/* Left to right so it reads "12 / 20", but pushed to the right
+              edge (justify-end, in an ltr row) so it sits under its label. */}
+          <p className="mt-2.5 flex items-baseline justify-end gap-1" dir="ltr">
             <span
               className={`font-display text-2xl leading-none ${complete ? "text-accent" : "text-ink"}`}
             >
