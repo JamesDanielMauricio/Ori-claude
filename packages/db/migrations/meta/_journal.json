@@ -855,6 +855,13 @@
       "when": 1797456588428,
       "tag": "0121_trading-day-audit",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797461644998,
+      "tag": "0122_whatsapp-retries-and-failure-alerts",
+      "breakpoints": true
     }
   ]
 }

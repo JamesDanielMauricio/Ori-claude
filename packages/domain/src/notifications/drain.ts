@@ -13,8 +13,9 @@ import type { NotificationChannel } from "./channel";
 // handler.ts. That file is the one that runs in production; Deno can't
 // import this package and this package can't import that file, so the
 // ~50-line loop exists twice. The rules themselves — who may take a row,
-// when it is due, what a failure costs, the 12-hour window — live once, in
-// the SQL functions of migration 0078, and are tested here.
+// when it is due, what a failure costs, when it is final, the 12-hour window
+// — live once, in the SQL functions of migrations 0078 and 0122, and are
+// tested here.
 //
 // Not copied: the dev-environment preview, the caller check and the time
 // budget (Deno-only; index.test.ts covers them).
@@ -30,7 +31,7 @@ export interface DrainDeps {
 
 export interface DrainRowResult {
   outboxId: string;
-  status: "sent" | "failed" | "skipped_toggle_off";
+  status: "sent" | "failed" | "no_recipient" | "skipped_toggle_off";
   error?: string;
 }
 
@@ -38,6 +39,7 @@ export interface DrainResult {
   processed: number;
   sent: number;
   failed: number;
+  noRecipient: number;
   skippedTogglesOff: number;
   rows: DrainRowResult[];
 }
@@ -77,8 +79,8 @@ export async function drainNotificationOutbox(deps: DrainDeps): Promise<DrainRes
   if (settingsError) throw settingsError;
   const settings: NotificationSettingsRow = settingsRow;
 
-  const result: DrainResult = { processed: 0, sent: 0, failed: 0, skippedTogglesOff: 0, rows: [] };
-  const settle = async (rowId: string, outcome: "sent" | "failed" | "skipped", detail: string | null = null) => {
+  const result: DrainResult = { processed: 0, sent: 0, failed: 0, noRecipient: 0, skippedTogglesOff: 0, rows: [] };
+  const settle = async (rowId: string, outcome: "sent" | "failed" | "no_recipient" | "skipped", detail: string | null = null) => {
     const { error } = await client.rpc("settle_outbox_row", {
       p_outbox_id: rowId,
       p_worker: worker,
@@ -120,6 +122,15 @@ export async function drainNotificationOutbox(deps: DrainDeps): Promise<DrainRes
         continue;
       }
 
+      // Nobody to send to: a final failure at once, the database writing the
+      // reason (0122).
+      if ((targets ?? []).length === 0) {
+        await settle(row.id, "no_recipient");
+        result.noRecipient += 1;
+        result.rows.push({ outboxId: row.id, status: "no_recipient" });
+        continue;
+      }
+
       // Per-recipient delivery (migration 0038): a recipient reached on an
       // earlier pass is skipped, and each one reached now is recorded at once.
       const alreadySent = new Set(row.sent_targets ?? []);
@@ -142,7 +153,7 @@ export async function drainNotificationOutbox(deps: DrainDeps): Promise<DrainRes
 
       if (errors.length === 0) {
         // Judged after the loop: also true for a row whose recipients were all
-        // reached earlier, and for one that resolved to nobody.
+        // reached earlier.
         await settle(row.id, "sent");
         result.sent += 1;
         result.rows.push({ outboxId: row.id, status: "sent" });

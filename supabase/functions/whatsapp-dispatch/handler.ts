@@ -4,17 +4,19 @@
 //
 // One run, in order:
 //   1. Who is calling? Only the service-role key (the database's call made
-//      right after a message is queued, migration 0079, and the 10-minute
-//      safety-net schedule, migration 0047 — the same call) and a signed-in
+//      right after a message is queued, migration 0079, and the schedule
+//      every 2 minutes, migrations 0047/0122 — the same call) and a signed-in
 //      backoffice user (the office's instant "nudge",
 //      apps/web/src/lib/nudge-whatsapp-dispatch.ts) may start a run —
 //      checked before any setting or queue row is read.
-//   2. Claim a batch (claim_outbox_rows, migration 0078): rows no other run
-//      holds, not sent, not skipped, not expired (12-hour rule), and past
-//      their retry wait.
+//   2. Claim a batch (claim_outbox_rows, migrations 0078/0122): rows no
+//      other run holds, not sent, not skipped, not expired (12-hour rule),
+//      not a final failure, and past their retry wait.
 //   3. Send each row and settle it (settle_outbox_row): sent; failed (counts
-//      a try, waits before the next); released (a WhatsApp-wide problem —
-//      no try counted, and the run stops); skipped (its switch is off).
+//      a try: 2, then 4 minutes' wait, and the third is final — 0122);
+//      no_recipient (it resolved to nobody: a final failure at once, with
+//      the reason, 0122); released (a WhatsApp-wide problem — no try
+//      counted, and the run stops); skipped (its switch is off).
 //      Recipients already delivered to (sent_targets) are never sent again.
 //   4. Claim the next batch, until the queue is empty (or the time budget
 //      or MAX_BATCHES is reached).
@@ -23,7 +25,7 @@
 // Which template, which recipients, and the message text all come from
 // Postgres (resolve_outbox_dispatch / resolve_outbox_preview), tested there.
 
-import { type GreenApiCredentials, redactSecrets, sendWhatsAppMessage } from "./provider.ts";
+import { type GreenApiCredentials, redactSecrets, type SendResult, sendWhatsAppMessage } from "./provider.ts";
 import { toWhatsAppPersonalNumber } from "./phone.ts";
 
 export interface NotificationSettingsRow {
@@ -48,7 +50,7 @@ export interface DispatchTarget {
   message: string;
 }
 
-export type Outcome = "sent" | "failed" | "released" | "skipped";
+export type Outcome = "sent" | "failed" | "no_recipient" | "released" | "skipped";
 
 // What the dispatcher needs from the database. index.ts implements it with
 // the service-role Supabase client; every method throws on a database error.
@@ -79,9 +81,21 @@ export interface RunSummary {
   processed: number;
   sent: number;
   failed: number;
+  // Rows that resolved to nobody (settled no_recipient, 0122).
+  noRecipient: number;
   skipped: number;
   released: number;
   channelProblem: string | null;
+  // Only with the fake provider (staging tests): every send it was asked
+  // for, in order, with the target cut to its last four characters.
+  fakeSends?: FakeSend[];
+}
+
+export interface FakeSend {
+  outboxId: string;
+  target: string;
+  isGroup: boolean;
+  ok: boolean;
 }
 
 // Rows per batch (a run takes batch after batch until the queue is empty),
@@ -127,6 +141,42 @@ export function isEligible(templateKey: string, settings: NotificationSettingsRo
 export function selectWhatsAppEnv(env: (name: string) => string | undefined): "dev" | "live" {
   return env("WHATSAPP_ENV") === "live" ? "live" : "dev";
 }
+
+// The fake provider, for staging tests only (dev brief "WhatsApp retries and
+// failure alerts", 2026-12-17): with WHATSAPP_FAKE_PROVIDER=on on a project
+// that is NOT live, a run works each message's real recipients exactly as
+// live does — resolving them, skipping those reached earlier (sent_targets),
+// recording each one reached — but sends nothing to anyone: Green API is
+// never called, the dev test phone included. Every send succeeds, except to
+// a target listed in WHATSAPP_FAKE_FAIL_TARGETS (comma-separated, written as
+// the dispatcher addresses it: 9725XXXXXXXX for a person, the bare id for a
+// group), which fails as a temporary error, so it costs a try. That is what
+// lets a test watch the retries and a partly delivered message without a
+// second phone.
+//
+// SECURITY: refused on live. With WHATSAPP_ENV=live, or a forceEnv=live
+// call, these variables are ignored and messages go out for real: a stray
+// setting must never silently stop the business's real messages.
+export interface FakeProvider {
+  failTargets: Set<string>;
+}
+
+export function fakeProviderFor(env: (name: string) => string | undefined, whatsappEnv: "dev" | "live"): FakeProvider | null {
+  if (whatsappEnv !== "dev" || env("WHATSAPP_FAKE_PROVIDER") !== "on") return null;
+  const failTargets = new Set(
+    (env("WHATSAPP_FAKE_FAIL_TARGETS") ?? "")
+      .split(",")
+      .map((target) => target.trim())
+      .filter(Boolean),
+  );
+  return { failTargets };
+}
+
+export const FAKE_FAILURE = "Fake provider (staging test): this recipient is listed in WHATSAPP_FAKE_FAIL_TARGETS";
+
+// What the run reports about a target: enough to tell recipients apart, not
+// the whole number.
+const lastFour = (target: string) => `…${target.slice(-4)}`;
 
 export function credentialsFor(env: (name: string) => string | undefined, whatsappEnv: "dev" | "live"): GreenApiCredentials {
   const prefix = whatsappEnv === "live" ? "WHATSAPP_LIVE" : "WHATSAPP_DEV";
@@ -241,8 +291,14 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     const whatsappEnv = forcedEnv ?? selectWhatsAppEnv(deps.env);
     const credentials = credentialsFor(deps.env, whatsappEnv);
     const clean = (text: string) => redactSecrets(text, credentials);
+    const fake = fakeProviderFor(deps.env, whatsappEnv);
     // Server-side only: which credential pair this run used, never the values.
     log(`[whatsapp-dispatch] active credential set: WHATSAPP_${whatsappEnv.toUpperCase()}_* (${forcedEnv ? "forced via request body" : "WHATSAPP_ENV default"}); caller: ${auth.caller.kind}`);
+    if (fake) {
+      log(`[whatsapp-dispatch] fake provider ON (WHATSAPP_FAKE_PROVIDER) — real recipients, nothing sent; ${fake.failTargets.size} target(s) set to fail`);
+    } else if (deps.env("WHATSAPP_FAKE_PROVIDER") === "on") {
+      log("[whatsapp-dispatch] WHATSAPP_FAKE_PROVIDER is ignored: this run uses the live number");
+    }
 
     let settings: NotificationSettingsRow;
     let rows: ClaimedRow[];
@@ -254,7 +310,16 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
       return Response.json({ error: clean(messageOf(error)) }, { status: 500, headers: CORS_HEADERS });
     }
 
-    const summary: RunSummary = { processed: rows.length, sent: 0, failed: 0, skipped: 0, released: 0, channelProblem: null };
+    const summary: RunSummary = {
+      processed: rows.length,
+      sent: 0,
+      failed: 0,
+      noRecipient: 0,
+      skipped: 0,
+      released: 0,
+      channelProblem: null,
+      ...(fake ? { fakeSends: [] } : {}),
+    };
     let delivered = false;
 
     const settle = async (rowId: string, outcome: Outcome, detail: string | null = null) => {
@@ -264,15 +329,25 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
         // The claim expires in 10 minutes and the row is worked again then.
         log(`[whatsapp-dispatch] could not settle ${rowId} as ${outcome}: ${clean(messageOf(error))}`);
       }
-      summary[outcome] += 1;
+      summary[outcome === "no_recipient" ? "noRecipient" : outcome] += 1;
     };
     const send = (target: string, isGroup: boolean, body: string) =>
       sendWhatsAppMessage(deps.fetch, credentials, target, isGroup, body);
+    // A recipient's send: the fake provider's answer in a staging test,
+    // Green API otherwise.
+    const sendTo = async (rowId: string, target: string, isGroup: boolean, body: string): Promise<SendResult> => {
+      if (!fake) return await send(target, isGroup, body);
+      const ok = !fake.failTargets.has(target);
+      summary.fakeSends!.push({ outboxId: rowId, target: lastFour(target), isGroup, ok });
+      log(`[whatsapp-dispatch] fake send ${rowId} -> ${lastFour(target)}: ${ok ? "ok" : "refused"}`);
+      return ok ? { ok: true } : { ok: false, kind: "transient", error: FAKE_FAILURE };
+    };
 
     // Dev never messages a real person: every row goes, once, as a preview to
-    // the test phone in notification_settings (migrations 0045/0046).
-    const devPhone = whatsappEnv === "dev" ? toWhatsAppPersonalNumber(settings.whatsapp_dev_override_phone) : null;
-    if (whatsappEnv === "dev") {
+    // the test phone in notification_settings (migrations 0045/0046) — unless
+    // the fake provider is on, which sends nothing at all.
+    const devPhone = whatsappEnv === "dev" && !fake ? toWhatsAppPersonalNumber(settings.whatsapp_dev_override_phone) : null;
+    if (whatsappEnv === "dev" && !fake) {
       log(`[whatsapp-dispatch] dev env — every row sends a preview to the test phone (configured: ${devPhone ? "yes" : "no"})`);
     }
 
@@ -282,9 +357,10 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     // busy day close can queue more than one batch at once). It stops early
     // only at a WhatsApp-wide problem, at the time budget or after
     // MAX_BATCHES; whatever is left goes at the next run. A row settled in
-    // this run is never handed out again in it: sent and skipped are final, a
-    // failed try waits at least 2 minutes (0078), and a row whose settle
-    // failed keeps its claim for 10 minutes.
+    // this run is never handed out again in it: sent, skipped and a final
+    // failure are final, a failed try is due again 105 seconds at the
+    // earliest after this run took it — past the time budget (0122) — and a
+    // row whose settle failed keeps its claim for 10 minutes.
     for (let batch = 1; ; batch++) {
       let next = 0;
       for (; next < rows.length; next++) {
@@ -299,12 +375,26 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           continue;
         }
 
-        if (whatsappEnv === "dev") {
+        if (whatsappEnv === "dev" && !fake) {
           if (!devPhone) {
             summary.channelProblem = settings.whatsapp_dev_override_phone
               ? "the dev test phone (notification_settings.whatsapp_dev_override_phone) is not a phone number WhatsApp can reach — refusing to send in dev"
               : "the dev test phone (notification_settings.whatsapp_dev_override_phone) is not set — refusing to send in dev";
             await settle(row.id, "released", summary.channelProblem);
+            continue;
+          }
+          // Nobody to send to is a final failure here too (0122), found
+          // before the preview goes out: the test phone only gets what live
+          // would send. The real recipients are looked up, never messaged.
+          let recipients: DispatchTarget[];
+          try {
+            recipients = await deps.db.resolve(row.id);
+          } catch (error) {
+            await settle(row.id, "failed", messageOf(error));
+            continue;
+          }
+          if (recipients.length === 0) {
+            await settle(row.id, "no_recipient");
             continue;
           }
           let preview: string;
@@ -334,6 +424,13 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           await settle(row.id, "failed", messageOf(error));
           continue;
         }
+        // No WhatsApp group and nobody with a usable number (as this message
+        // type routes, 0107): nothing to try again — a final failure now,
+        // with the reason, for the office to fix and send again (0122).
+        if (targets.length === 0) {
+          await settle(row.id, "no_recipient");
+          continue;
+        }
 
         // Per-recipient delivery (migration 0038): each recipient is recorded
         // the moment it is sent, so a later pass only sends to the ones still
@@ -342,7 +439,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
         const errors: string[] = [];
         for (const { target, is_group, message } of targets) {
           if (alreadySent.has(target)) continue;
-          const result = await send(target, is_group, message);
+          const result = await sendTo(row.id, target, is_group, message);
           if (!result.ok) {
             if (result.kind === "channel") {
               summary.channelProblem = result.error;
@@ -366,8 +463,8 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           await settle(row.id, "released", summary.channelProblem);
         } else if (errors.length === 0) {
           // Judged once, after the loop: "nothing failed" — also true for a row
-          // whose recipients were all reached earlier, and for one that resolved
-          // to nobody (no group id and no usable phone number on file).
+          // whose recipients were all reached earlier. (One that resolved to
+          // nobody was settled above.)
           await settle(row.id, "sent");
         } else {
           await settle(row.id, "failed", errors.join("; "));
