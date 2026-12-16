@@ -94,9 +94,15 @@ export function ArrangedCustomerCard({
             {customer.lines.map((line) => (
               <TableRow
                 key={line.id}
-                // Green while checked, as the client asked — kept under the
-                // pointer too (`!` over the row's own lighter hover tint).
-                className={line.checked ? "bg-accent-soft! hover:bg-accent-soft!" : ""}
+                // Green while checked, as the client asked, and only then: the
+                // table's usual hover tint and edge bar are switched off here
+                // (`!`), since they looked like a check (2026-12-17). The ✓
+                // button keeps its own hover.
+                className={
+                  line.checked
+                    ? "bg-accent-soft! hover:bg-accent-soft! hover:shadow-none!"
+                    : "hover:bg-transparent! hover:shadow-none!"
+                }
               >
                 <TableCell className="font-medium text-ink">{line.productLabel}</TableCell>
                 <TableCell className="text-ink-muted">{line.growerName}</TableCell>
