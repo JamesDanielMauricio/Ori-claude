@@ -31,6 +31,7 @@ export function CellPopover({
   children,
   panelClassName = "w-80",
   trigger,
+  disabled = false,
 }: {
   // The control's accessible name, e.g. "מוצרים בעונה".
   label: string;
@@ -47,6 +48,8 @@ export function CellPopover({
   // of the summary and chevron, and `className` in place of the field skin.
   // The panel, its placement and how it closes are the same either way.
   trigger?: { className: string; content: ReactNode };
+  // The trigger can't be pressed — e.g. while a save of this cell is running.
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{
@@ -156,6 +159,7 @@ export function CellPopover({
         ref={triggerRef}
         type="button"
         onClick={() => (open ? setOpen(false) : openPanel())}
+        disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
