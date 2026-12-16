@@ -45,13 +45,8 @@ import {
 } from "./order-draft";
 import { OrderProductList, type OrderFamilyRow } from "./order-product-list";
 import { settleUsage, USAGE_WAIT_MS, type SettledUsage } from "./order-usage";
-import {
-  clearPreferredGrower,
-  initialGrowerChoice,
-  readPreferredGrower,
-  setPreferredGrower,
-} from "./preferred-grower";
-import { PreferredGrowerDialog } from "./preferred-grower-dialog";
+import { LineNoteDialog } from "./line-note-dialog";
+import { readPreferredGrower } from "./preferred-grower";
 import { SubmissionConfirmationDialog } from "./submission-confirmation-dialog";
 
 // A customer's submit found the shop already closed — see submitMutation.
@@ -79,6 +74,10 @@ class ShopClosedError extends Error {
 // left mounted while its day changed (a phone locked overnight, then one
 // refetch from yesterday's day to today's) re-applied yesterday's unsent
 // lines to today's order as if typed there.
+// The line popup's growers for a product with none to choose from: one array,
+// so the popup's props don't change on every render of the editor.
+const NO_GROWERS: readonly string[] = [];
+
 export function OrderLinesEditor(props: ComponentProps<typeof OrderLinesEditorBody>) {
   return (
     <OrderLinesEditorBody
@@ -94,7 +93,7 @@ function OrderLinesEditorBody({
   onSubmitted,
   tradeDate,
   readOnly = false,
-  searchable = false,
+  searchable,
 }: {
   tradingDayId: string;
   customerCompanyId?: string;
@@ -132,13 +131,16 @@ function OrderLinesEditorBody({
   // Read-only means inputs disabled, comments as plain text, and no
   // ActionBar at all — so a locked order shows no save button to press.
   readOnly?: boolean;
-  // A product search above the families, pinned to the top of the popup's
-  // scroll area. On in the office's order popup (CustomerOrdersDialog —
-  // James, 2026-12-15: "Add a search product field in orders"), as the stock
-  // popup has one (PickLinesEditor's `searchable`). It only narrows what is
-  // shown: a quantity typed and then searched out of view stays in the draft,
-  // and "שמור" sends every line as before.
-  searchable?: boolean;
+  // A product search above the families, pinned to the top while they
+  // scroll. "popup": the office's order popup (CustomerOrdersDialog — James,
+  // 2026-12-15: "Add a search product field in orders"), as the stock popup
+  // has one (PickLinesEditor's `searchable`), pinned under the popup's
+  // header. "page": the customer's own order screen (client's request,
+  // 2026-12-16: "for cellular — customers — a search for products at the
+  // top"), pinned under the phone's top bar. It only narrows what is shown:
+  // a quantity typed and then searched out of view stays in the draft, and
+  // "שמור" sends every line as before.
+  searchable?: "popup" | "page";
 }) {
   const supabase = createClient();
   const queryClient = useQueryClient();
@@ -154,8 +156,9 @@ function OrderLinesEditorBody({
   const [knownRows, setKnownRows] = useState<ReadonlyMap<string, CatalogRow>>(() => new Map());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // The line whose popup — its comment, and its מגדל מועדף when it has
+  // growers to choose from (LineNoteDialog) — is open.
   const [commentPopupVarietyId, setCommentPopupVarietyId] = useState<string | null>(null);
-  const [growerChooserVarietyId, setGrowerChooserVarietyId] = useState<string | null>(null);
   // What the send being made was based on: the order as saved, as this screen
   // last read it (workbook Task 09, migration 0111). Taken when the person
   // confirms — before the send's optimistic patch writes the draft over the
@@ -473,25 +476,6 @@ function OrderLinesEditorBody({
     [updateLine],
   );
 
-  // "מגדל מועדף" (workbook Task 36): the choice is written into the line's own
-  // comment and nowhere else — "מגדל מועדף: <name>", kept beside whatever the
-  // comment already says (preferred-grower.ts). So it is sent, saved and
-  // shown as any line comment is: with the line's quantity, on "שמור", and
-  // the customer may still change it by hand in "✎ הערה". Today's growers
-  // go along: they are what tells the name already there apart from the
-  // customer's own words typed after it. A choice that leaves the comment as
-  // it was (the same grower again, or "ללא העדפה" with none chosen) is not an
-  // edit.
-  function chooseGrower(varietyId: string, growerName: string | null) {
-    const current = draft[varietyId]?.comment ?? "";
-    const growers = growersByVariety?.get(varietyId) ?? [];
-    const next =
-      growerName === null
-        ? clearPreferredGrower(current, growers)
-        : setPreferredGrower(current, growerName, growers);
-    if (next !== current) updateLine(varietyId, { comment: next });
-  }
-
   // The order with no unsaved edits — what "בטל שינויים" puts back, and what
   // the draft is measured against to decide whether either button has
   // anything to do.
@@ -567,25 +551,41 @@ function OrderLinesEditorBody({
     return <p className="text-sm text-ink-muted">אין עדיין מוצרים זמינים להזמנה היום.</p>;
   }
 
-  const activeComment = commentPopupVarietyId ? (draft[commentPopupVarietyId]?.comment ?? "") : "";
-  // The row the "מגדל מועדף" chooser is open for, and what it offers.
-  const chooserRow = growerChooserVarietyId
-    ? orderRows.find((row) => row.variety_id === growerChooserVarietyId)
+  // The line the popup is open for, and the growers it offers: today's for
+  // the product when there are two or more, which is when the order may name
+  // one (growersByVariety keeps no others), and none on a read-only order.
+  const noteRow = commentPopupVarietyId
+    ? orderRows.find((row) => row.variety_id === commentPopupVarietyId)
     : undefined;
-  const chooserGrowers = growerChooserVarietyId
-    ? (growersByVariety?.get(growerChooserVarietyId) ?? [])
-    : [];
-  const chooserLine = growerChooserVarietyId ? draft[growerChooserVarietyId] : undefined;
+  const noteLine = commentPopupVarietyId ? draft[commentPopupVarietyId] : undefined;
+  const noteGrowers = commentPopupVarietyId
+    ? (growersByVariety?.get(commentPopupVarietyId) ?? NO_GROWERS)
+    : NO_GROWERS;
 
   return (
     <div className="flex flex-col gap-4">
       {searchable && (
-        // Pinned under the popup's header while the families scroll, as in
-        // the stock popup (PickLinesEditor): the popup's body is the scroll
-        // area, and its top padding (py-5) is pulled in so the box sits flush
-        // against the header, on a white band that hides the rows passing
-        // beneath it.
-        <div className="sticky -top-5 z-10 -mx-6 -mt-5 -mb-1 bg-surface px-6 pt-5 pb-3">
+        // Pinned while the families scroll, on a band of the background it
+        // sits on, which hides the rows passing beneath it.
+        //
+        // "popup": under the popup's header, as in the stock popup
+        // (PickLinesEditor): the popup's body is the scroll area, and its top
+        // padding (py-5) is pulled in so the box sits flush against the
+        // header.
+        //
+        // "page": under the phone's sticky top bar (role-shell.tsx: a 40px
+        // row of buttons with 10px above and below, so 3.75rem), and at the
+        // very top from `md`, where that bar gives way to the sidebar. The
+        // band reaches out over <main>'s side padding (px-5 / md:px-8 /
+        // lg:px-10) so rows can't show at its edges. z-20: over the rows,
+        // under the top bar (z-30) and the menu it opens.
+        <div
+          className={
+            searchable === "popup"
+              ? "sticky -top-5 z-10 -mx-6 -mt-5 -mb-1 bg-surface px-6 pt-5 pb-3"
+              : "sticky top-[3.75rem] z-20 -mx-5 -my-2 bg-canvas px-5 py-2 md:top-0 md:-mx-8 md:px-8 lg:-mx-10 lg:px-10"
+          }
+        >
           <SearchBox
             value={search}
             onChange={setSearch}
@@ -634,7 +634,6 @@ function OrderLinesEditorBody({
           editable={editing}
           onChangePallets={changePallets}
           onOpenComment={setCommentPopupVarietyId}
-          onChooseGrower={setGrowerChooserVarietyId}
         />
       </div>
 
@@ -689,26 +688,19 @@ function OrderLinesEditorBody({
         }}
       />
 
-      <CommentPopup
-        open={commentPopupVarietyId !== null}
-        initialValue={activeComment}
+      <LineNoteDialog
+        // Closed, too, if the order stops being editable while it is open
+        // (the shop closed meanwhile): there is no longer a note to write.
+        open={editing && commentPopupVarietyId !== null}
+        varietyName={noteRow ? formatVarietyName(noteRow.variety_name, noteRow.sizes) : ""}
+        comment={noteLine?.comment ?? ""}
+        growers={noteGrowers}
+        hasQuantity={Number(noteLine?.pallets || 0) > 0}
         onClose={() => setCommentPopupVarietyId(null)}
         onConfirm={(comment) => {
-          if (commentPopupVarietyId) updateLine(commentPopupVarietyId, { comment });
-        }}
-      />
-
-      <PreferredGrowerDialog
-        // Closed, too, if the order stops being editable while it is open
-        // (the shop closed meanwhile): there is no longer a choice to make.
-        open={editing && growerChooserVarietyId !== null}
-        varietyName={chooserRow ? formatVarietyName(chooserRow.variety_name, chooserRow.sizes) : ""}
-        growers={chooserGrowers}
-        initialChoice={initialGrowerChoice(chooserLine?.comment ?? "", chooserGrowers)}
-        hasQuantity={Number(chooserLine?.pallets || 0) > 0}
-        onClose={() => setGrowerChooserVarietyId(null)}
-        onConfirm={(growerName) => {
-          if (growerChooserVarietyId) chooseGrower(growerChooserVarietyId, growerName);
+          if (commentPopupVarietyId && comment !== (noteLine?.comment ?? "")) {
+            updateLine(commentPopupVarietyId, { comment });
+          }
         }}
       />
 
