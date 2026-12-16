@@ -31,6 +31,7 @@ import {
 } from "@/lib/trading-day-view";
 
 import { TradingDayCalendarPicker, TradingDayMonthGrid } from "./trading-day-calendar-picker";
+import { WhatsAppFailuresAlert } from "./whatsapp-failures-alert";
 
 // "discardDay" is "סגירת יום עסקים" pressed on a day whose shop never opened:
 // the day is deleted rather than closed — see discardMutation.
@@ -418,6 +419,10 @@ export function BusinessDayPanel() {
           </div>
         </dl>
       )}
+
+      {/* Shown only while a WhatsApp message has finally failed; opens the
+          WhatsApp log at those messages (0122). */}
+      <WhatsAppFailuresAlert />
 
       {phase !== undefined && (
         <Button
