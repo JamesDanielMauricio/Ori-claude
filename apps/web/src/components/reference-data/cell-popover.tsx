@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { inputClassName } from "@/components/reference-data/form-field";
@@ -52,6 +52,11 @@ export function CellPopover({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Counts openings; the panel's content is keyed on it, so every opening
+  // mounts it afresh. Without this, reopening while the close animation is
+  // still running (see useExitAnimation) would keep the previous opening's
+  // content — and a draft the user had just thrown away with ביטול.
+  const [openings, setOpenings] = useState(0);
   const [position, setPosition] = useState<{
     right: number;
     maxWidth: number;
@@ -92,6 +97,7 @@ export function CellPopover({
         maxWidth: Math.max(MIN_PANEL_WIDTH, window.innerWidth - right - VIEWPORT_MARGIN),
       });
     }
+    setOpenings((count) => count + 1);
     setOpen(true);
   }
 
@@ -218,7 +224,9 @@ export function CellPopover({
                 <Icon name="close" className="h-3.5 w-3.5" />
               </button>
             </div>
-            {typeof children === "function" ? children(closeFromPanel) : children}
+            <Fragment key={openings}>
+              {typeof children === "function" ? children(closeFromPanel) : children}
+            </Fragment>
           </div>,
           document.body,
         )}

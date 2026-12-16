@@ -29,6 +29,7 @@ import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { activeNameTaken } from "@/lib/company-name";
 import { errorMessage } from "@/lib/error-message";
+import { growerProductsSaveInput } from "@/lib/grower-products-save-input";
 import { hasChanges } from "@/lib/has-changes";
 import { mergeOnError, optimisticUpdate } from "@/lib/optimistic-mutation";
 import { growerOversightKeys } from "@/lib/queries/oversight";
@@ -132,7 +133,13 @@ export default function GrowersPage() {
   // Workbook Task 04: the lines on today's pick that still hold stock for
   // varieties this save takes out of season — shown before the save, which
   // waits for "שמור בכל זאת". Null while there is nothing to warn about.
-  const [stockWarning, setStockWarning] = useState<SeasonStockLine[] | null>(null);
+  // `proceed` is the save that asked: the row's edit save, or the popup's
+  // own save outside edit mode (see confirmRemovals).
+  const [stockWarning, setStockWarning] = useState<{
+    lines: SeasonStockLine[];
+    growerName: string;
+    proceed: () => void;
+  } | null>(null);
 
   const growersQueryKey = referenceDataQueries.growers().queryKey;
   const growerProductsQueryKey = referenceDataQueries.growerProducts().queryKey;
@@ -303,6 +310,42 @@ export default function GrowersPage() {
     }),
   });
 
+  // The varieties popup's own save, outside edit mode: only the in-season
+  // list changes. growerProductsSaveInput sends the row's stored values for
+  // the fields it names and leaves the rest out, and save_grower keeps a
+  // field it isn't sent — so nothing else about the grower moves. Never
+  // touches `editingId`: another row may be mid-edit, and its unsaved form
+  // must survive this save.
+  const quickSaveOptimistic = optimisticUpdate<
+    Map<string, string[]>,
+    { row: GrowerCompany; ids: Set<string> }
+  >(queryClient, growerProductsQueryKey, (byCompany, { row, ids }) => {
+    if (!byCompany) return byCompany;
+    const next = new Map(byCompany);
+    next.set(row.id, [...ids]);
+    return next;
+  });
+
+  const quickSaveMutation = useMutation({
+    mutationFn: async ({ row, ids }: { row: GrowerCompany; ids: Set<string> }) => {
+      const { error } = await supabase.rpc(
+        "save_grower",
+        toSaveGrowerRpcArgs(growerProductsSaveInput(row, [...ids])),
+      );
+      if (error) throw error;
+    },
+    onMutate: quickSaveOptimistic.onMutate,
+    onSuccess: () => {
+      showToast("הנתונים נשמרו.", "success");
+      void queryClient.invalidateQueries({ queryKey: growersQueryKey });
+      void queryClient.invalidateQueries({ queryKey: growerProductsQueryKey });
+      invalidateGrowerReaders();
+    },
+    onError: mergeOnError(quickSaveOptimistic.onError, (error: { message?: string }) => {
+      showToast(`השמירה נכשלה: ${errorMessage(error)}`, "error");
+    }),
+  });
+
   // The other screens that read these same grower rows under keys of their
   // own: "בשם מגדל" (its grower list, in-season lists and picks) and the two
   // user screens' company pickers. None is mounted here, so this only marks
@@ -340,15 +383,6 @@ export default function GrowersPage() {
     : BLANK_FORM;
   const dirty = hasChanges(form, baselineForm);
 
-  function toggleProduct(id: string) {
-    setForm((current) => {
-      const next = new Set(current.productVarietyIds);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return { ...current, productVarietyIds: next };
-    });
-  }
-
   function save() {
     setSaving(true);
     saveMutation.mutate(undefined, { onSettled: () => setSaving(false) });
@@ -359,25 +393,41 @@ export default function GrowersPage() {
   // The save keeps those lines either way, so nothing is lost; the warning is
   // so a variety unticked by mistake is caught before the save. Read fresh at
   // this moment, because stock changes all day; a failed read saves nothing.
-  async function handleSave() {
-    const before = selected ? (growerProductsQuery.data?.get(selected.id) ?? []) : [];
-    const removed = new Set(before.filter((id) => !form.productVarietyIds.has(id)));
-    if (selected && removed.size > 0) {
-      setSaving(true);
+  // True when it called `proceed`; false when it showed the warning instead
+  // (whose "שמור בכל זאת" calls `proceed` later) or the read failed.
+  async function confirmRemovals(
+    growerId: string,
+    growerName: string,
+    after: ReadonlySet<string>,
+    proceed: () => void,
+  ): Promise<boolean> {
+    const before = growerProductsQuery.data?.get(growerId) ?? [];
+    const removed = new Set(before.filter((id) => !after.has(id)));
+    if (removed.size > 0) {
       try {
-        const holding = linesHoldingStock(removed, await readSeasonStock(selected.id));
+        const holding = linesHoldingStock(removed, await readSeasonStock(growerId));
         if (holding.length > 0) {
-          setStockWarning(holding);
-          setSaving(false);
-          return;
+          setStockWarning({ lines: holding, growerName, proceed });
+          return false;
         }
       } catch (error) {
         showToast(`השמירה נכשלה: ${errorMessage(error as { message?: string })}`, "error");
-        setSaving(false);
-        return;
+        return false;
       }
     }
-    save();
+    proceed();
+    return true;
+  }
+
+  async function handleSave() {
+    if (!selected) {
+      save();
+      return;
+    }
+    // "שומר…" on the row while the stock is read; `save` takes it from there.
+    setSaving(true);
+    const proceeded = await confirmRemovals(selected.id, form.name, form.productVarietyIds, save);
+    if (!proceeded) setSaving(false);
   }
 
   // "נקטפו 5 · עודף 2 · משובצים 1" — only what the line holds.
@@ -438,20 +488,46 @@ export default function GrowersPage() {
     {
       key: "inSeason",
       label: "מוצרים בעונה",
-      render: (row) => (
-        <CellChipList
-          items={(growerProductsQuery.data?.get(row.id) ?? []).map(
-            (id) => varietyLabelById.get(id) ?? id,
-          )}
-          emptyLabel="אין מוצרים בעונה"
-        />
-      ),
+      // Outside edit mode the chips themselves open the popup, and its
+      // "שמור" saves the list straight away (quickSaveMutation) — changing
+      // a grower's varieties doesn't need the pencil.
+      render: (row) => {
+        const stored = growerProductsQuery.data?.get(row.id) ?? [];
+        return (
+          <ProductMultiSelectCell
+            label="מוצרים בעונה"
+            triggerLabel={`מוצרים בעונה — ${row.name}`}
+            families={catalogFamilies}
+            selectedIds={new Set(stored)}
+            onSave={(ids) =>
+              void confirmRemovals(row.id, row.name, ids, () =>
+                quickSaveMutation.mutate({ row, ids }),
+              )
+            }
+            // Not while this row's own save is still running: a second
+            // popup would start from the list as it stood before that save.
+            disabled={quickSaveMutation.isPending && quickSaveMutation.variables?.row.id === row.id}
+            trigger={{
+              className:
+                "-m-1 block cursor-pointer rounded-md p-1 text-start transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright disabled:cursor-wait disabled:opacity-60",
+              content: (
+                <CellChipList
+                  items={stored.map((id) => varietyLabelById.get(id) ?? id)}
+                  emptyLabel="אין מוצרים בעונה"
+                />
+              ),
+            }}
+          />
+        );
+      },
+      // "שמור" in the popup only fills the row's form; the row's own save
+      // writes it, and the row's ביטול still throws it away.
       renderEdit: () => (
         <ProductMultiSelectCell
           label="מוצרים בעונה"
           families={catalogFamilies}
           selectedIds={form.productVarietyIds}
-          onToggle={toggleProduct}
+          onSave={(ids) => setForm((current) => ({ ...current, productVarietyIds: ids }))}
         />
       ),
     },
@@ -651,9 +727,9 @@ export default function GrowersPage() {
         onClose={() => setStockWarning(null)}
         title="יש מלאי בזנים שיוצאים מהעונה"
       >
-        <p className="mb-2 text-sm">לזנים האלה יש היום מלאי בליקוט של {form.name}:</p>
+        <p className="mb-2 text-sm">לזנים האלה יש היום מלאי בליקוט של {stockWarning?.growerName}:</p>
         <ul className="mb-3 list-disc space-y-1 ps-5 text-sm">
-          {(stockWarning ?? []).map((line) => (
+          {(stockWarning?.lines ?? []).map((line) => (
             <li key={line.varietyId}>
               <span className="font-medium">{varietyLabelById.get(line.varietyId) ?? line.varietyId}</span>
               {" — "}
@@ -670,8 +746,9 @@ export default function GrowersPage() {
           </Button>
           <Button
             onClick={() => {
+              const proceed = stockWarning?.proceed;
               setStockWarning(null);
-              save();
+              proceed?.();
             }}
           >
             שמור בכל זאת
