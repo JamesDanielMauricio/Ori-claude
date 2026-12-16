@@ -342,7 +342,15 @@ export function RecordTable<T>({
   useEffect(() => {
     if (!editingId) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !savingEdit) onCancelEdit();
+      if (event.key !== "Escape" || savingEdit) return;
+      // An Escape while a dialog is open belongs to that dialog: it closes
+      // the dialog, and that is all. Without this check the key also reached
+      // here and threw away the row's unsaved edit — on the Growers screen,
+      // dismissing the out-of-season stock warning that a different row's
+      // save had opened ended this row's edit. (The keydown runs before the
+      // dialog closes, so it is still `open` here.)
+      if (document.querySelector("dialog[open]")) return;
+      onCancelEdit();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
