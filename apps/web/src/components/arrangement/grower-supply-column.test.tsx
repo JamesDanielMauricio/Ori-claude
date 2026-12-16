@@ -7,12 +7,18 @@ import { GrowerSupplyColumn } from "./grower-supply-column";
 
 // A grower with one family whose lines each hold 1 picked pallet, so every
 // line has supply: listedFamilies lists it and growerCarries counts it.
-function grower(id: string, name: string, varietyIds: string[]): GrowerSupply {
+function grower(
+  id: string,
+  name: string,
+  varietyIds: string[],
+  over: Partial<GrowerSupply> = {},
+): GrowerSupply {
   return {
     growerId: id,
     growerName: name,
     pickId: `pick-${id}`,
     status: "submitted",
+    submitted: true,
     pickupTime: null,
     picked: varietyIds.length,
     leftover: 0,
@@ -35,6 +41,7 @@ function grower(id: string, name: string, varietyIds: string[]): GrowerSupply {
       },
     ],
     hasSelected: false,
+    ...over,
   };
 }
 
@@ -129,5 +136,58 @@ describe("GrowerSupplyColumn with the חיפוש מגדל… dropdown", () => {
     const box = markup.indexOf('placeholder="חיפוש מגדל…"');
     expect(box).toBeGreaterThan(-1);
     expect(box).toBeLessThan(markup.indexOf("lg:overflow-y-auto"));
+  });
+});
+
+// Client, 2026-12-16: a grower's row is green once they sent their pick,
+// orange while they have stock but haven't sent it, and white with neither.
+describe("GrowerSupplyColumn row colours", () => {
+  // The opening tag of one grower's row (the tinted bar with their name).
+  const rowTag = (markup: string, id: string) => {
+    const from = markup.indexOf(`data-grower-id="${id}"`);
+    expect(from).toBeGreaterThan(-1);
+    const tag = /<div[^>]*data-tone="[a-z]+"[^>]*>/.exec(markup.slice(from));
+    expect(tag).not.toBeNull();
+    return tag?.[0] ?? "";
+  };
+  const day = [
+    grower("g-sent", "אבי", ["v-lemon"]),
+    grower("g-stock", "גולדי", ["v-lemon"], { submitted: false, status: "draft" }),
+    // Neither: not sent, and nothing picked or carried in — listed only for
+    // the pallets already arranged from them (a closed day's history).
+    grower("g-none", "תמר", ["v-lemon"], {
+      submitted: false,
+      status: "closed",
+      picked: 0,
+      leftover: 0,
+      allocated: 2,
+    }),
+  ];
+
+  it("colours a grower who sent their pick green", () => {
+    const tag = rowTag(render({ growers: day }), "g-sent");
+    expect(tag).toContain('data-tone="sent"');
+    expect(tag).toContain("bg-accent-soft");
+  });
+
+  it("colours a grower with stock who hasn't sent it orange", () => {
+    const tag = rowTag(render({ growers: day }), "g-stock");
+    expect(tag).toContain('data-tone="stock"');
+    expect(tag).toContain("bg-warning-soft");
+  });
+
+  it("leaves a grower with neither white", () => {
+    const tag = rowTag(render({ growers: day }), "g-none");
+    expect(tag).toContain('data-tone="none"');
+    expect(tag).not.toContain("bg-accent-soft");
+    expect(tag).not.toContain("bg-warning-soft");
+  });
+
+  // An open card used to tint its row green; that would now read as "sent".
+  it("keeps the row's own colour while its card is open", () => {
+    const markup = render({ growers: day, expandedId: "g-stock" });
+    const tag = rowTag(markup, "g-stock");
+    expect(tag).toContain("bg-warning-soft");
+    expect(tag).not.toContain("bg-accent-soft");
   });
 });

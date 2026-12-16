@@ -56,6 +56,7 @@ const selectedMango: SelectedPickLine = {
     growerName: "מגדל",
     pickId: "p-1",
     status: "submitted",
+    submitted: true,
     pickupTime: null,
     picked: 5,
     leftover: 0,

@@ -206,6 +206,23 @@ export function GrowerSupplyColumn({
   );
 }
 
+type RowTone = "sent" | "stock" | "none";
+
+// Where a grower stands today, for their row colour: sent their pick, has
+// stock (picked or carried in) but hasn't sent it, or neither — a grower
+// listed only for pallets already arranged from them.
+function rowTone(grower: GrowerSupply): RowTone {
+  if (grower.submitted) return "sent";
+  return grower.picked + grower.leftover > 0 ? "stock" : "none";
+}
+
+// The tinted rows go a shade lighter under the pointer; a white row greys.
+const ROW_TONE: Record<RowTone, string> = {
+  sent: "bg-accent-soft hover:bg-accent-soft/70",
+  stock: "bg-warning-soft hover:bg-warning-soft/70",
+  none: "hover:bg-surface-muted",
+};
+
 function GrowerRow({
   grower,
   index,
@@ -234,6 +251,7 @@ function GrowerRow({
   // leftover counts as real supply the same as a fresh pick (see board-data.ts).
   const free = roundPallets(grower.picked + grower.leftover - grower.allocated);
   const holdsSelection = selection?.growerId === grower.growerId;
+  const tone = rowTone(grower);
   // Only the lines with supply are listed (see hasSupply): every in-season
   // product has a blank line from the moment the day starts, and a card of
   // 0 / 0 rows hides the one or two the distributor came for. Keyed on
@@ -251,10 +269,14 @@ function GrowerRow({
       // Capped at 8 rows' worth of delay — see globals.css.
       style={{ "--stagger-index": Math.min(index, 8) } as React.CSSProperties}
     >
+      {/* Coloured by where the grower stands today (client, 2026-12-16):
+          green once they sent their pick, orange while they have stock but
+          haven't sent it, white with neither. The colour stays put while the
+          card is open — an open card used to turn its row green, which would
+          now read as "sent"; the turned, green chevron shows it is open. */}
       <div
-        className={`flex items-center gap-1 transition-colors duration-200 ${
-          expanded ? "bg-accent-soft/40" : "hover:bg-surface-muted"
-        }`}
+        data-tone={tone}
+        className={`flex items-center gap-1 transition-colors duration-200 ${ROW_TONE[tone]}`}
       >
         {/* Its focus ring is drawn inside it (`-outline-offset-2`): the
             חיפוש מגדל… dropdown puts the focus here with the row at the very
