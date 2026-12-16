@@ -62,7 +62,7 @@ async function signInToProducts(page: Page, email: string, password: string) {
 
 // Drives the Products screen through the browser — a create and an edit
 // through the real form and `save_product` RPC, including the overbooking
-// field and the seasonal-availability flag.
+// field. (The seasonal-availability flag lost its column on 2026-12-16.)
 test.describe("Backoffice — Products", () => {
   const cleanupFns: Array<() => Promise<void>> = [];
 
@@ -70,7 +70,7 @@ test.describe("Backoffice — Products", () => {
     await runCleanup(cleanupFns);
   });
 
-  test("creates a product, then edits its price, overbooking buffer and seasonal flag", async ({
+  test("creates a product, then edits its family and overbooking buffer", async ({
     page,
   }) => {
     const family = await createTestProductFamily();
@@ -113,8 +113,8 @@ test.describe("Backoffice — Products", () => {
       if (id) await deleteTestProductVariety(id);
     });
 
-    // Edit: bump the overbooking buffer and turn off seasonal availability
-    // — both real PRD fields (product-catalog-family-and-variety.md's "No
+    // Edit: move it to another family and bump the overbooking buffer — a
+    // real PRD field (product-catalog-family-and-variety.md's "No
     // Overbooking") this screen is the only place that can change. The
     // row's own pencil icon turns the row itself into the edit form, so
     // the rest of this step reads fields directly off the page — safe
@@ -125,15 +125,8 @@ test.describe("Backoffice — Products", () => {
       otherFamily.name,
     );
     await editingRow(page).getByLabel("חריגת הזמנה מותרת (No Overbooking)").fill("3");
-    await editingRow(page).getByLabel("זמין בעונה הנוכחית").click();
 
     await editingRow(page).getByRole("button", { name: "שמור" }).click();
-
-    // The "בעונה"/"לא בעונה" column is its own cell now, not a badge glued
-    // to the row's clickable name — and it appears on every out-of-season
-    // product in a seeded catalog, so it has to be read off THIS product's
-    // own row.
-    await expect(productRow).toContainText("לא בעונה", { timeout: 15000 });
 
     // The family move was saved, not just drawn: after a reload the variety
     // still sits under the other family. The row leaving edit mode is the

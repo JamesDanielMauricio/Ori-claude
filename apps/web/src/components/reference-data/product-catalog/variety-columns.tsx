@@ -4,7 +4,6 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { checkboxClassName, inputClassName } from "@/components/reference-data/form-field";
 import { EDIT_WIDTH, type RecordTableColumn } from "@/components/reference-data/record-table";
-import { StatusPill } from "@/components/ui/card";
 import { ProductThumbnail } from "@/components/ui/product-thumbnail";
 import { Select } from "@/components/ui/select";
 import { blockWheel } from "@/lib/integer-input";
@@ -359,31 +358,10 @@ export function buildVarietyColumns({
     // them, and the one per-customer limit is number_of_orders_per_customer
     // above (James, 2026-11-05). The caps themselves were removed on
     // 2026-11-09 (migrations 0087, 0091).
-    {
-      key: "seasonal",
-      label: "בעונה",
-      // The widest value is the "לא בעונה" pill, and its checkbox when edited.
-      width: "w-28",
-      render: (row) => (
-        <StatusPill tone={row.is_seasonal_available ? "accent" : "neutral"} dot>
-          {row.is_seasonal_available ? "בעונה" : "לא בעונה"}
-        </StatusPill>
-      ),
-      renderEdit: () => (
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-          <input
-            type="checkbox"
-            className={checkboxClassName}
-            aria-label="זמין בעונה הנוכחית"
-            checked={form.isSeasonalAvailable}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, isSeasonalAvailable: event.target.checked }))
-            }
-          />
-          {form.isSeasonalAvailable ? "בעונה" : "לא בעונה"}
-        </label>
-      ),
-    },
+    // No "בעונה" column (client, 2026-12-16: "removed"). Nothing in the app
+    // reads is_seasonal_available, so it was a switch that changed nothing.
+    // The value stays on each variety and every save sends it back unchanged
+    // (the form still carries it — catalog-form.tsx).
     {
       key: "highlight",
       label: "הבלטת תנודות מחיר",
