@@ -57,7 +57,6 @@ export interface ArrangeRequest {
 
 const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   open: { label: "פתוחה", tone: "neutral" },
-  submitted: { label: "נשלחה", tone: "accent" },
   closed: { label: "סגורה", tone: "neutral" },
 };
 
@@ -370,7 +369,13 @@ function CustomerCard({
       return next;
     });
 
-  const status = ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" };
+  // No chip for a sent order (James, 2026-12-16): on this board that is the
+  // normal state, so "נשלחה" on almost every card said nothing. An open or
+  // closed order still gets its chip — that one is worth noticing.
+  const status =
+    customer.status === "submitted"
+      ? null
+      : (ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" });
   const outstanding = roundPallets(customer.ordered - customer.allocated);
   const inOrderingSection = section === "ordering";
 
@@ -452,7 +457,7 @@ function CustomerCard({
             {outstanding > 0 && (
               <StatusPill tone="warning">חסר {formatPallets(outstanding)}</StatusPill>
             )}
-            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            {status && <StatusPill tone={status.tone}>{status.label}</StatusPill>}
           </div>
         </div>
 
