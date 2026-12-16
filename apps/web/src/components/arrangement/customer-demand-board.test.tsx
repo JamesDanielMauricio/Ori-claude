@@ -310,4 +310,16 @@ describe("CustomerDemandBoard: the family's middle group", () => {
     expect(sent).not.toContain("נשלחה");
     expect(html).toContain("פתוחה");
   });
+
+  // The arranged number stays orange even once the line is fully arranged
+  // (James, 2026-12-16): green read as a status it is not.
+  it("draws the arranged number orange, also on a fully arranged line", () => {
+    const full = customers[0]!;
+    const html = render({
+      customers: [{ ...full, allocated: 1, lines: [{ ...full.lines[0]!, allocated: 1 }] }],
+    });
+    const stats = html.slice(html.indexOf("title=\"הוזמן 1, חולק 1\""));
+    expect(stats).toMatch(/^[^]*?<span class="font-semibold text-warning">1<\/span>/);
+    expect(stats.slice(0, stats.indexOf("</span></span>"))).not.toContain("text-accent");
+  });
 });

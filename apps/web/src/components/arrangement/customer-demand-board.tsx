@@ -621,12 +621,10 @@ function OrderLineRow({
       )}
       <span className="font-semibold text-ink">{formatPallets(line.ordered)}</span>
       <span aria-hidden className="whitespace-pre">   </span>
-      {/* Green only once this line is fully covered — the one status worth a
-          distinct color. Short of that, arranged and not-yet-arranged both
-          read as the same dark orange: still needs attention, whether that's
-          "partially done" or "not started" is a distinction this readout no
-          longer draws. */}
-      <span className={`font-semibold ${covered ? "text-accent" : "text-warning"}`}>
+      {/* Always orange, fully arranged or not (James, 2026-12-16): the
+          number is what was arranged, set apart from the order beside it —
+          the green it used to turn on a covered line read as a status. */}
+      <span className="font-semibold text-warning">
         {formatPallets(line.allocated)}
       </span>
     </span>
