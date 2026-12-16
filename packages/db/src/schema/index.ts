@@ -15,6 +15,7 @@ export * from "./daily-order";
 export * from "./daily-order-product";
 export * from "./order-submission-log";
 export * from "./arrangement-record";
+export * from "./arranged-customer-comment";
 export * from "./notification-outbox";
 export * from "./lifecycle-session";
 export * from "./alert-type";

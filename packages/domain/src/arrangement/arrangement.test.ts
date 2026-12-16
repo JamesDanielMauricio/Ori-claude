@@ -1,6 +1,7 @@
 import { db } from "@ori/db";
 import {
   alerts,
+  arrangedCustomerComments,
   arrangementRecords,
   companies,
   dailyArrangements,
@@ -2250,5 +2251,112 @@ describe("arrangement module", () => {
     expect((await admin.client.rpc("set_pick_closed", { p_daily_pick_id: line!.pickId, p_closed: false })).error).toBeNull();
     expect((await arrange()).error).toBeNull();
     expect(await recordsOn(pickProductId)).toHaveLength(1);
+  }, 30000);
+
+  // "סידור לפי לקוח" (migration 0120, client's request 2026-12-16): a check on
+  // each arranged item, and the office's comment on each customer for the day.
+  it("the office checks an arranged item and clears it, the check survives a new quantity, and it can be set after the day closes", async () => {
+    const { pickProductId, customer } = await setUpDayWithSupplyAndDemand(10, 3);
+    const record = await arrangeNow(pickProductId, customer.id, 2);
+    expect(record.checked).toBe(false);
+
+    const checkedOf = async () => {
+      const { data, error } = await admin.client
+        .from("arrangement_records")
+        .select("checked")
+        .eq("id", record.id)
+        .single();
+      expect(error).toBeNull();
+      return data!.checked;
+    };
+    const setChecked = async (checked: boolean) => {
+      const { error } = await admin.client
+        .from("arrangement_records")
+        .update({ checked })
+        .eq("id", record.id);
+      expect(error).toBeNull();
+    };
+
+    await setChecked(true);
+    expect(await checkedOf()).toBe(true);
+    // Re-sizing the item keeps its check.
+    expect((await arrangeNow(pickProductId, customer.id, 3)).checked).toBe(true);
+
+    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await admin.client.rpc("close_arrangement")).error).toBeNull();
+    await setChecked(false);
+    expect(await checkedOf()).toBe(false);
+    await setChecked(true);
+    expect(await checkedOf()).toBe(true);
+  }, 30000);
+
+  it("a customer's comment for the day is one row: saving again replaces it, a blank or over-long one is refused", async () => {
+    const { day, customer } = await setUpDayWithSupplyAndDemand(10, 3);
+    const save = (comment: string) =>
+      admin.client
+        .from("arranged_customer_comments")
+        .upsert(
+          { trading_day_id: day.id, customer_company_id: customer.id, comment },
+          { onConflict: "trading_day_id,customer_company_id" },
+        );
+
+    expect((await save("להעמיס ראשון")).error).toBeNull();
+    expect((await save("להעמיס אחרון")).error).toBeNull();
+    const { data, error } = await admin.client
+      .from("arranged_customer_comments")
+      .select("comment")
+      .eq("trading_day_id", day.id)
+      .eq("customer_company_id", customer.id);
+    expect(error).toBeNull();
+    expect(data).toEqual([{ comment: "להעמיס אחרון" }]);
+
+    expect((await save("   ")).error?.message).toMatch(/arranged_customer_comments_comment_not_blank/);
+    expect((await save("א".repeat(501))).error?.message).toMatch(
+      /arranged_customer_comments_comment_length/,
+    );
+    expect((await save("א".repeat(500))).error).toBeNull();
+  }, 30000);
+
+  it("only the office reads or writes customer comments, and only the office checks an item", async () => {
+    const { day, pickProductId, customer } = await setUpDayWithSupplyAndDemand(10, 3);
+    const record = await arrangeNow(pickProductId, customer.id, 2);
+    const saved = await admin.client
+      .from("arranged_customer_comments")
+      .insert({ trading_day_id: day.id, customer_company_id: customer.id, comment: "הערת משרד" });
+    expect(saved.error).toBeNull();
+
+    const customerProfile = await createTestProfile({ companyId: customer.id, role: "customer" });
+    cleanupFns.push(() => deleteTestUser(customerProfile.userId));
+    const outsider = await signInTestUser(customerProfile.email, customerProfile.password);
+
+    // The office's note about the customer is invisible to the customer.
+    const read = await outsider.from("arranged_customer_comments").select("comment");
+    expect(read.error).toBeNull();
+    expect(read.data).toEqual([]);
+    const written = await outsider
+      .from("arranged_customer_comments")
+      .upsert(
+        { trading_day_id: day.id, customer_company_id: customer.id, comment: "שלי" },
+        { onConflict: "trading_day_id,customer_company_id" },
+      );
+    expect(written.error?.message).toMatch(/row-level security/);
+
+    // An update the policy hides changes nothing.
+    await outsider.from("arrangement_records").update({ checked: true }).eq("id", record.id);
+    const [row] = await db
+      .select({ checked: arrangementRecords.checked })
+      .from(arrangementRecords)
+      .where(eq(arrangementRecords.id, record.id));
+    expect(row?.checked).toBe(false);
+    const [comment] = await db
+      .select({ comment: arrangedCustomerComments.comment })
+      .from(arrangedCustomerComments)
+      .where(
+        and(
+          eq(arrangedCustomerComments.tradingDayId, day.id),
+          eq(arrangedCustomerComments.customerCompanyId, customer.id),
+        ),
+      );
+    expect(comment?.comment).toBe("הערת משרד");
   }, 30000);
 });

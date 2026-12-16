@@ -841,6 +841,13 @@
       "when": 1797391523173,
       "tag": "0119_arranged-customer-counts-as-sent",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797408000000,
+      "tag": "0120_arranged-by-customer-comments-and-checks",
+      "breakpoints": true
     }
   ]
 }

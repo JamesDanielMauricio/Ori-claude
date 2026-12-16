@@ -3,14 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { groupArrangedByCustomer } from "@/components/arranged-by-customer/arranged-by-customer-data";
+import { ArrangedCustomerCard } from "@/components/arranged-by-customer/arranged-customer-card";
 import { SearchBox } from "@/components/arrangement/search-box";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import { QueryError } from "@/components/ui/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { orderHistoryQueries } from "@/lib/queries/order-history";
 import { useSelectedTradingDay, useTradingDayView } from "@/lib/trading-day-view";
 
@@ -23,9 +22,14 @@ const DATE_LABEL_FORMAT = new Intl.DateTimeFormat("he-IL", { dateStyle: "long" }
 // "Distributor (customer orders)"): a card for every customer with pallets
 // arranged on the day, each listing what was arranged to them — product,
 // grower, pallets and, when the customer may see it, the price — with a
-// search on the customer's name. Read-only: no writes anywhere on this
-// screen. The route keeps its old path (/backoffice/order-history), so links
-// to the screen it replaced still open it.
+// search on the customer's name. The route keeps its old path
+// (/backoffice/order-history), so links to the screen it replaced still open
+// it.
+//
+// Beyond the source (client's request, 2026-12-16, migration 0120): a check
+// beside each item's pallets that turns its row green, and the office's
+// comment on each customer for the day — both written in place, with no edit
+// mode (ArrangedCustomerCard). Nothing else on the screen is written.
 //
 // Privileged cross-company read: RLS (arrangement_records_select_backoffice
 // and the other backoffice read policies) is what enforces that, not a
@@ -53,6 +57,7 @@ export default function ArrangedByCustomerPage() {
   const dayId = dayQuery.data?.id;
   const recordsQuery = useQuery(orderHistoryQueries.records(dayId));
   const pricesQuery = useQuery(orderHistoryQueries.shopShowsPrices(dayId));
+  const commentsQuery = useQuery(orderHistoryQueries.customerComments(dayId));
 
   const customers = useMemo(
     () => groupArrangedByCustomer(recordsQuery.data ?? [], pricesQuery.data ?? false, search),
@@ -66,7 +71,7 @@ export default function ArrangedByCustomerPage() {
     <div className="flex h-full min-h-0 flex-col gap-4">
       <PageHeader
         title="סידור לפי לקוח"
-        subtitle="מה סודר לכל לקוח ביום המסחר: מוצר, מגדל ומשטחים. קריאה בלבד."
+        subtitle="מה סודר לכל לקוח ביום המסחר: מוצר, מגדל ומשטחים. ✓ מסמן פריט, ולכל לקוח אפשר להוסיף הערה ליום הזה — למשרד בלבד."
         actions={
           // Which date this is, on the screen itself: the sidebar shows it
           // too, but on a phone the sidebar is folded away in the menu.
@@ -95,7 +100,7 @@ export default function ArrangedByCustomerPage() {
             hint="בחר תאריך אחר בלוח השנה שבסרגל הצד כדי לראות את הסידור שנעשה בו."
           />
         </div>
-      ) : recordsQuery.isLoading || pricesQuery.isLoading ? (
+      ) : recordsQuery.isLoading || pricesQuery.isLoading || commentsQuery.isLoading ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : recordsQuery.isError && !recordsQuery.data ? (
         <QueryError
@@ -108,6 +113,12 @@ export default function ArrangedByCustomerPage() {
           what="הגדרות החנות של היום"
           onRetry={() => void pricesQuery.refetch()}
           retrying={pricesQuery.isFetching}
+        />
+      ) : commentsQuery.isError && commentsQuery.data === undefined ? (
+        <QueryError
+          what="ההערות של היום"
+          onRetry={() => void commentsQuery.refetch()}
+          retrying={commentsQuery.isFetching}
         />
       ) : !hasAnyRecord ? (
         <div className="rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70">
@@ -129,43 +140,14 @@ export default function ArrangedByCustomerPage() {
           ) : (
             // Two cards a row, as in the source; one on a phone.
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              {customers.map((customer) => {
-                const anyPrice = customer.lines.some((line) => line.price !== null);
-                return (
-                  <Card key={customer.customerId} title={customer.customerName} padded={false}>
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-start text-sm">
-                        <TableHeader>
-                          <tr>
-                            <TableHead>מוצר</TableHead>
-                            <TableHead>מגדל</TableHead>
-                            <TableHead className="text-end">משטחים</TableHead>
-                            {anyPrice && <TableHead className="text-end">מחיר</TableHead>}
-                          </tr>
-                        </TableHeader>
-                        <TableBody>
-                          {customer.lines.map((line) => (
-                            <TableRow key={line.id}>
-                              <TableCell className="font-medium text-ink">
-                                {line.productLabel}
-                              </TableCell>
-                              <TableCell className="text-ink-muted">{line.growerName}</TableCell>
-                              <TableCell className="text-end font-semibold tabular-nums text-ink">
-                                {line.pallets}
-                              </TableCell>
-                              {anyPrice && (
-                                <TableCell className="text-end tabular-nums text-ink-muted">
-                                  {line.price ?? ""}
-                                </TableCell>
-                              )}
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </table>
-                    </div>
-                  </Card>
-                );
-              })}
+              {customers.map((customer) => (
+                <ArrangedCustomerCard
+                  key={customer.customerId}
+                  customer={customer}
+                  dayId={dayId}
+                  comment={commentsQuery.data?.[customer.customerId] ?? ""}
+                />
+              ))}
             </div>
           )}
         </>

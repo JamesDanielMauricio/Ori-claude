@@ -22,9 +22,9 @@ import { pickSidebarDate } from "./pick-sidebar-date";
 
 // "סידור לפי לקוח" (route /backoffice/order-history; the source app's
 // "Distributor (customer orders)" screen): pick a date, see a card per
-// customer with what was arranged to them — product, grower, pallets.
-// Read-only — this spec never clicks a save/write control, only confirms
-// what is shown for a known historical date.
+// customer with what was arranged to them — product, grower, pallets — and,
+// since migration 0120, a check on each item and the office's comment on each
+// customer, both written in place.
 test.describe("Backoffice — סידור לפי לקוח", () => {
   const cleanupFns: Array<() => Promise<void>> = [];
 
@@ -95,6 +95,39 @@ test.describe("Backoffice — סידור לפי לקוח", () => {
     ).toBeVisible();
     await expect(card.getByRole("cell", { name: grower.companyName, exact: true })).toBeVisible();
     await expect(card.getByRole("cell", { name: "4", exact: true })).toBeVisible();
+
+    // The item's check and the customer's comment for the day (client's
+    // request, 2026-12-16): no edit mode, each saved as it is made.
+    const checkButton = card.getByRole("button", { name: /^סימון / });
+    await expect(checkButton).toHaveAttribute("aria-pressed", "false");
+    await checkButton.click();
+    await expect(checkButton).toHaveAttribute("aria-pressed", "true");
+    await expect(card.getByText("סומנו 1 מתוך 1")).toBeVisible();
+    const commentBox = card.getByLabel("הערה", { exact: true });
+    await commentBox.fill("להעמיס ראשון");
+    await commentBox.press("Enter");
+    await expect(card.getByText("נשמר", { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => {
+        const { data } = await adminClient
+          .from("arrangement_records")
+          .select("checked")
+          .eq("id", createRecord.data!.id)
+          .single();
+        return data?.checked;
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => {
+        const { data } = await adminClient
+          .from("arranged_customer_comments")
+          .select("comment")
+          .eq("trading_day_id", day.id)
+          .eq("customer_company_id", customerCompany.id)
+          .maybeSingle();
+        return data?.comment;
+      })
+      .toBe("להעמיס ראשון");
 
     // The search narrows the cards by customer name.
     const search = page.getByLabel("חיפוש לקוח");
