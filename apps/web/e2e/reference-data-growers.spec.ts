@@ -121,11 +121,10 @@ test.describe("Backoffice — Growers", () => {
       .getByRole("group", { name: family.name })
       .getByRole("checkbox", { name: product.name })
       .check();
-    // Escape closes the picker only — the row stays in edit mode with the
-    // rest of its unsaved changes intact (cell-popover.tsx stops the key
-    // from reaching the table's own cancel-the-row handler). If that ever
-    // regressed, the save below would have nothing left to save.
-    await page.keyboard.press("Escape");
+    // The picker's own "שמור" hands its ticks to the row's form and closes
+    // it; the row's save below is what writes them. (Escape would throw the
+    // ticks away — see the popup test further down.)
+    await picker.getByRole("button", { name: "שמור", exact: true }).click();
 
     await chooseOption(
       editingRow(page).getByRole("combobox", { name: "מוביל", exact: true }),
@@ -201,7 +200,7 @@ test.describe("Backoffice — Growers", () => {
       .getByRole("group", { name: grower.familyName })
       .getByRole("checkbox", { name: grower.varietyName })
       .uncheck();
-    await page.keyboard.press("Escape");
+    await picker.getByRole("button", { name: "שמור", exact: true }).click();
     await editingRow(page).getByRole("button", { name: "שמור" }).click();
 
     const warning = page.getByRole("dialog", { name: "יש מלאי בזנים שיוצאים מהעונה" });
@@ -219,5 +218,120 @@ test.describe("Backoffice — Growers", () => {
       .eq("company_id", grower.companyId);
     if (error) throw error;
     expect(inSeason.map((row) => row.product_variety_id)).toContain(grower.varietyId);
+  });
+
+  // In edit mode the varieties popup holds a draft: its ביטול throws the
+  // ticks away, its "שמור" only fills the row's form — nothing reaches the
+  // database until the row's own save, and the row's ביטול undoes it all.
+  test("in edit mode, the popup's ביטול drops its ticks and its שמור waits for the row's save", async ({
+    page,
+  }) => {
+    const grower = await createTestGrowerWithProduct();
+    cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
+    const company = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(company.id));
+    const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const adminClient = await signInTestUser(admin.email, admin.password);
+    const inSeason = async () => {
+      const { data, error } = await adminClient
+        .from("grower_products")
+        .select("product_variety_id")
+        .eq("company_id", grower.companyId);
+      if (error) throw error;
+      return data.map((row) => row.product_variety_id);
+    };
+
+    await page.goto("/login");
+    await page.getByLabel("אימייל").fill(admin.email);
+    await page.getByLabel("סיסמה", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "התחברות" }).click();
+    await expect(page).toHaveURL(/\/backoffice\/shop$/);
+
+    await page.goto("/backoffice/growers");
+    await page
+      .locator("tr")
+      .filter({ hasText: grower.companyName })
+      .getByRole("button", { name: "ערוך" })
+      .click();
+    const trigger = editingRow(page).getByRole("button", { name: "מוצרים בעונה" });
+    const picker = page.getByRole("dialog", { name: "מוצרים בעונה" });
+    const variety = picker
+      .getByRole("group", { name: grower.familyName })
+      .getByRole("checkbox", { name: grower.varietyName });
+
+    await trigger.click();
+    await picker.getByLabel("סינון מוצרים בעונה").fill(grower.varietyName);
+    await variety.uncheck();
+    await picker.getByRole("button", { name: "ביטול", exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(trigger).toContainText("1 נבחרו");
+
+    await trigger.click();
+    await picker.getByLabel("סינון מוצרים בעונה").fill(grower.varietyName);
+    await expect(variety).toBeChecked();
+    await variety.uncheck();
+    await picker.getByRole("button", { name: "שמור", exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(trigger).toContainText("0 נבחרו");
+    expect(await inSeason()).toContain(grower.varietyId);
+
+    await editingRow(page).getByRole("button", { name: "ביטול" }).click();
+    await expect(editingRow(page)).toHaveCount(0);
+    expect(await inSeason()).toContain(grower.varietyId);
+  });
+
+  // Outside edit mode the chips open the same popup, and its "שמור" saves
+  // the list straight away — no pencil, no row save. Its ביטול saves nothing.
+  test("outside edit mode, the popup's שמור saves the varieties at once and its ביטול saves nothing", async ({
+    page,
+  }) => {
+    const grower = await createTestGrowerWithProduct();
+    cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
+    const company = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(company.id));
+    const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const adminClient = await signInTestUser(admin.email, admin.password);
+    const inSeason = async () => {
+      const { data, error } = await adminClient
+        .from("grower_products")
+        .select("product_variety_id")
+        .eq("company_id", grower.companyId);
+      if (error) throw error;
+      return data.map((row) => row.product_variety_id);
+    };
+
+    await page.goto("/login");
+    await page.getByLabel("אימייל").fill(admin.email);
+    await page.getByLabel("סיסמה", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "התחברות" }).click();
+    await expect(page).toHaveURL(/\/backoffice\/shop$/);
+
+    await page.goto("/backoffice/growers");
+    const growerRow = page.locator("tr").filter({ hasText: grower.companyName });
+    const chips = page.getByRole("button", { name: `מוצרים בעונה — ${grower.companyName}` });
+    const picker = page.getByRole("dialog", { name: `מוצרים בעונה — ${grower.companyName}` });
+    const variety = picker
+      .getByRole("group", { name: grower.familyName })
+      .getByRole("checkbox", { name: grower.varietyName });
+
+    await chips.click();
+    await picker.getByLabel("סינון מוצרים בעונה").fill(grower.varietyName);
+    await variety.uncheck();
+    await picker.getByRole("button", { name: "ביטול", exact: true }).click();
+    await expect(picker).toBeHidden();
+    expect(await inSeason()).toContain(grower.varietyId);
+
+    await chips.click();
+    await picker.getByLabel("סינון מוצרים בעונה").fill(grower.varietyName);
+    await variety.uncheck();
+    await picker.getByRole("button", { name: "שמור", exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect.poll(inSeason).not.toContain(grower.varietyId);
+    // Saved without ever entering edit mode.
+    await expect(editingRow(page)).toHaveCount(0);
+    await expect(growerRow.getByRole("button", { name: "ערוך" })).toBeVisible();
+    await expect(growerRow).toContainText("אין מוצרים בעונה");
   });
 });
