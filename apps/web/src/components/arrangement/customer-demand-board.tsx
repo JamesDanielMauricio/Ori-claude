@@ -255,7 +255,7 @@ export function CustomerDemandBoard({
                   // it changes with every key typed, and a translated page
                   // must get it written in whole.
                   <p className="px-5 py-8 text-center text-sm text-ink-muted">
-                    {allFoundMovedUp ? "כל מי שנמצא הועבר מעל הקו" : `אין תוצאות עבור "${searchText}"`}
+                    {allFoundMovedUp ? "כל מי שנמצא הועבר לראש הרשימה" : `אין תוצאות עבור "${searchText}"`}
                   </p>
                 ) : (
                   <>

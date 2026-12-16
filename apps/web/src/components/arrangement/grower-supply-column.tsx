@@ -26,9 +26,10 @@ import { GrowerFinder } from "./grower-finder";
 // different lots with two different remaining balances.
 //
 // Collapsed by default, because the column's first job is the roll-call —
-// who is coming, when, and is anything of theirs still unallocated. Ordered
-// by name (see buildBoard), so a grower is quick to find, and the חיפוש מגדל…
-// dropdown at the top jumps straight to one.
+// who is coming, when, and is anything of theirs still unallocated. Those who
+// sent their pick come first, then the rest, each by name (see buildBoard),
+// so a grower is quick to find, and the חיפוש מגדל… dropdown at the top jumps
+// straight to one.
 
 export function GrowerSupplyColumn({
   growers,
@@ -219,9 +220,11 @@ function rowTone(grower: GrowerSupply): RowTone {
 }
 
 // The tinted rows go a shade lighter under the pointer; a white row greys.
+// The two colours are tokens of their own (globals.css), strong enough to
+// tell apart at a glance in both themes.
 const ROW_TONE: Record<RowTone, string> = {
-  sent: "bg-accent-soft hover:bg-accent-soft/70",
-  stock: "bg-warning-soft hover:bg-warning-soft/70",
+  sent: "bg-grower-sent hover:bg-grower-sent/80",
+  stock: "bg-grower-stock hover:bg-grower-stock/80",
   none: "hover:bg-surface-muted",
 };
 
@@ -322,7 +325,9 @@ function GrowerRow({
                 so React can always add or remove it, and a <span> holding a
                 single string gets its new text written in whole, so a
                 translated page still shows the new numbers. */}
-            <span className="mt-0.5 block text-xs text-ink-subtle">
+            {/* ink-muted, not ink-subtle: the lighter grey fell just under
+                4.5:1 on the row colours. */}
+            <span className="mt-0.5 block text-xs text-ink-muted">
               <span>{`${formatPallets(grower.picked)} נקטף`}</span>
               {grower.leftover > 0 && <span>{` + ${formatPallets(grower.leftover)} עודף`}</span>}
               {free > 0 && <span>{` · ${formatPallets(free)} פנוי`}</span>}

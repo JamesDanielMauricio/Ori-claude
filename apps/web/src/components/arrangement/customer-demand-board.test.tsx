@@ -193,7 +193,7 @@ describe("CustomerDemandBoard: the חיפוש לקוח… box", () => {
   it("says everyone found was moved above the line once + has moved every match up", () => {
     const html = render({ search: "גולן" });
     const { above, below } = split(html);
-    expect(html).toContain("כל מי שנמצא הועבר מעל הקו");
+    expect(html).toContain("כל מי שנמצא הועבר לראש הרשימה");
     expect(html).not.toContain("אין תוצאות");
     expect(above).toEqual(["אברהם שיווק", "גולן פירות"]);
     expect(below).toEqual([]);
@@ -203,12 +203,12 @@ describe("CustomerDemandBoard: the חיפוש לקוח… box", () => {
   it("keeps the no-match message when the only match was above the line all along (he ordered it; no one moved him)", () => {
     const html = render({ search: "אברהם" });
     expect(html).toContain("אין תוצאות עבור &quot;אברהם&quot;");
-    expect(html).not.toContain("כל מי שנמצא הועבר מעל הקו");
+    expect(html).not.toContain("כל מי שנמצא הועבר לראש הרשימה");
   });
 
   it("writes the moved-up line as one piece of text, so a translated page can swap it with the no-match message", () => {
     const html = render({ search: "גולן" }, renderToString);
-    expect(html).toContain(">כל מי שנמצא הועבר מעל הקו<");
+    expect(html).toContain(">כל מי שנמצא הועבר לראש הרשימה<");
   });
 });
 

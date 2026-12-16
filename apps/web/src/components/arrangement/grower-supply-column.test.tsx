@@ -167,27 +167,36 @@ describe("GrowerSupplyColumn row colours", () => {
   it("colours a grower who sent their pick green", () => {
     const tag = rowTag(render({ growers: day }), "g-sent");
     expect(tag).toContain('data-tone="sent"');
-    expect(tag).toContain("bg-accent-soft");
+    expect(tag).toContain("bg-grower-sent");
   });
 
   it("colours a grower with stock who hasn't sent it orange", () => {
     const tag = rowTag(render({ growers: day }), "g-stock");
     expect(tag).toContain('data-tone="stock"');
-    expect(tag).toContain("bg-warning-soft");
+    expect(tag).toContain("bg-grower-stock");
   });
 
   it("leaves a grower with neither white", () => {
     const tag = rowTag(render({ growers: day }), "g-none");
     expect(tag).toContain('data-tone="none"');
-    expect(tag).not.toContain("bg-accent-soft");
-    expect(tag).not.toContain("bg-warning-soft");
+    expect(tag).not.toContain("bg-grower-sent");
+    expect(tag).not.toContain("bg-grower-stock");
+  });
+
+  // The small "N נקטף" line under the name sits on the tint too: in the
+  // lighter grey it fell just under 4.5:1 there, so it uses ink-muted.
+  it("draws the count line in a grey that stays readable on the tints", () => {
+    const markup = render({ growers: day });
+    const from = markup.indexOf('data-grower-id="g-stock"');
+    const line = /<span class="([^"]*)"><span>[^<]*נקטף<\/span>/.exec(markup.slice(from));
+    expect(line?.[1]).toMatch(/(^|\s)text-ink-muted(\s|$)/);
   });
 
   // An open card used to tint its row green; that would now read as "sent".
   it("keeps the row's own colour while its card is open", () => {
     const markup = render({ growers: day, expandedId: "g-stock" });
     const tag = rowTag(markup, "g-stock");
-    expect(tag).toContain("bg-warning-soft");
-    expect(tag).not.toContain("bg-accent-soft");
+    expect(tag).toContain("bg-grower-stock");
+    expect(tag).not.toContain("bg-grower-sent");
   });
 });
