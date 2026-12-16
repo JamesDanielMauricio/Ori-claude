@@ -834,6 +834,13 @@
       "when": 1797322660975,
       "tag": "0118_arrangement-message-same-for-grower-and-transporter",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797391523173,
+      "tag": "0119_arranged-customer-counts-as-sent",
+      "breakpoints": true
     }
   ]
 }

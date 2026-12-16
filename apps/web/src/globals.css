@@ -128,6 +128,15 @@
 
   --color-warning: #8a5f00;
   --color-warning-soft: #f7efd8;
+
+  /* The סידור growers column's row colours (client, 2026-12-16): green once
+     the grower sent today's pick, orange while they have stock but haven't.
+     Stronger than accent-soft / warning-soft, which barely showed on a whole
+     row, and the orange is a true orange rather than that cream. Each keeps
+     every text on the row at 4.5:1 or more: the name (ink, or accent when
+     selected) and the count line (ink-muted). */
+  --color-grower-sent: #deede9;
+  --color-grower-stock: #fee7d4;
   --color-danger: #a8261e;
   --color-danger-hover: #851c16;
   --color-danger-soft: #fae9e7;
@@ -319,6 +328,9 @@
   /* 8.0:1 on surface, 7.2:1 on its tint. */
   --color-warning: #e3a640;
   --color-warning-soft: #2c2311;
+  /* The growers column's row colours — see the light theme. */
+  --color-grower-sent: #1a382d;
+  --color-grower-stock: #482d19;
   /* 6.3:1 on surface, 5.8:1 on its tint; the dark label on the fill 7.1:1. */
   --color-danger: #f07a70;
   --color-danger-hover: #f5938a;

@@ -324,13 +324,12 @@ export function buildFamilyHeader(
     };
   }
 
-  // Reading: the family's own fields go in the very columns its varieties
-  // use, so the one header row stands for both levels — name under
-  // "זן / משפחה", category under "משפחה / קטגוריה", the variety count under
-  // "גודל / מספר זנים". The family name no longer stays frozen at the start
-  // edge as it did when this was a band, and doesn't need to: every variety
-  // row carries its family in its own column, which is the redundancy that
-  // now earns its keep.
+  // Reading: the family's own fields go in the columns its varieties use, so
+  // the one header row stands for both levels. The category and the variety
+  // count used to sit under the משפחה and גודל columns; those went on
+  // 2026-12-16 (client), so both now follow the name, in the one column the
+  // picker can't hide. A cell keyed to a column the table no longer has is
+  // dropped without a word — family-header.test.tsx guards that.
   return {
     kind: "cells",
     actions: (
@@ -357,16 +356,18 @@ export function buildFamilyHeader(
       </div>
     ),
     cells: {
-      name: toggle,
-      family: family.category ? (
-        <StatusPill tone="neutral">{PRODUCE_CATEGORY_LABEL[family.category]}</StatusPill>
-      ) : null,
-      sizes: (
-        // ink-muted, not ink-subtle: this sits on the family row's tinted
-        // band, where ink-subtle measures under 4.5:1 (4.1:1 light, 4.0:1
-        // dark) — see the band notes in globals.css.
-        <span className="whitespace-nowrap text-xs font-semibold text-ink-muted">
-          {varietyCountLabel(varietyCount)}
+      name: (
+        <span className="flex items-center gap-2.5">
+          {toggle}
+          {family.category ? (
+            <StatusPill tone="neutral">{PRODUCE_CATEGORY_LABEL[family.category]}</StatusPill>
+          ) : null}
+          {/* ink-muted, not ink-subtle: this sits on the family row's tinted
+              band, where ink-subtle measures under 4.5:1 (4.1:1 light, 4.0:1
+              dark) — see the band notes in globals.css. */}
+          <span className="whitespace-nowrap text-xs font-semibold text-ink-muted">
+            {varietyCountLabel(varietyCount)}
+          </span>
         </span>
       ),
     },

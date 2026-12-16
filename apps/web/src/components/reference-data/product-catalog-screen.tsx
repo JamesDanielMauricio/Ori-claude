@@ -277,9 +277,6 @@ export function ProductCatalogScreen({
   const columns = buildVarietyColumns({
     form,
     setForm,
-    familyById,
-    familiesQuery,
-    openFamily,
     photo: varietyPhoto,
     saving,
     stockByVariety,
@@ -456,9 +453,8 @@ export function ProductCatalogScreen({
         grouping={{
           groups,
           // The first row inside an opened family: adding a variety here
-          // carries the family with it, so the משפחה dropdown on the draft
-          // comes up already answered instead of asking the user to name a
-          // family they just pointed at. Omitted entirely on the filtered
+          // carries the family with it — the only way a variety gets one, as
+          // the table has no משפחה column (2026-12-16). Omitted entirely on the filtered
           // tab — see `allowCreate`.
           renderAddRow: allowCreate ? renderAddRow : undefined,
           // The row being edited is grouped by the family it will be SAVED

@@ -40,7 +40,6 @@ import { TruckConfirmDialog } from "@/components/arrangement/truck-confirm-dialo
 import { OrderReminderConfirmDialog } from "@/components/reference-data/order-reminder-confirm-dialog";
 import { StatusPill } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
 import { QueryError } from "@/components/ui/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
@@ -558,7 +557,7 @@ export default function ArrangementPage() {
   const busy = arrangeMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {/* No header actions here any more. Both buttons that used to sit here
           duplicated controls that already live elsewhere: "+ סידור חדש"
           linked to /backoffice/new-arrangement, which is still reachable
@@ -568,23 +567,27 @@ export default function ArrangementPage() {
           עסקים" on every backoffice screen, this one included. Removing
           them here loses no capability — it removes a second button for an
           action that already has one. */}
-      <PageHeader
-        title="סידור"
-        subtitle={new Intl.DateTimeFormat("he-IL", { dateStyle: "long" }).format(
-          new Date(boardDay.trade_date),
-        )}
-        actions={
-          // Only when the sidebar's picker has pinned a date away from the
-          // live day — see shop.tsx for the same indicator and why it's
-          // needed: nothing else on this screen distinguishes "today" from
-          // "a past day that happens to render the same shape."
-          !dayView.isLive ? (
-            <StatusPill tone="warning">צפייה בעבר — לא ניתן לערוך</StatusPill>
-          ) : !editable ? (
-            <StatusPill>הסידור נסגר — לקריאה בלבד</StatusPill>
-          ) : undefined
-        }
-      />
+      {/* One small line instead of the app's usual big title over a date
+          (client, 2026-12-16: "very little room for client cards"). The
+          screen is worked, not read: every pixel here comes off the customer
+          list below. The title and the date are one string, so a translated
+          page gets it written in whole. */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="font-display text-base text-ink">
+          {`סידור · ${new Intl.DateTimeFormat("he-IL", { dateStyle: "long" }).format(
+            new Date(boardDay.trade_date),
+          )}`}
+        </h1>
+        {/* Only when the sidebar's picker has pinned a date away from the
+            live day — see shop.tsx for the same indicator and why it's
+            needed: nothing else on this screen distinguishes "today" from
+            "a past day that happens to render the same shape." */}
+        {!dayView.isLive ? (
+          <StatusPill tone="warning">צפייה בעבר — לא ניתן לערוך</StatusPill>
+        ) : !editable ? (
+          <StatusPill>הסידור נסגר — לקריאה בלבד</StatusPill>
+        ) : null}
+      </header>
 
       {/* The day phase and arrangement status used to have a strip of their
           own here. They moved to the sidebar's BusinessDayPanel (client
