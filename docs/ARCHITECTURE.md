@@ -862,8 +862,8 @@ History by Date, an ordered-vs-arranged drill-in) — read-only, backed by RLS p
 existed (`arrangement_records_select_backoffice` and the other backoffice reads) — no new policy
 needed. Like the source's "Distributor (customer orders)" screen: for the sidebar's date, a card per
 customer with pallets arranged, each listing its `arrangement_records` with product, grower and
-pallets, and the price only when the customer may see prices, the record has a price type and the
-day's shop shows prices. A search narrows the cards by customer name.
+pallets. The source also showed the price; the client asked for it off this screen (2026-12-17). A
+search narrows the cards by customer name.
 Since migration 0120 (client's request, 2026-12-16) each item has a check beside its pallets
 (`arrangement_records.checked`, written by a plain update the existing
 `arrangement_records_write_backoffice` policy allows) that turns its row green, and each customer
