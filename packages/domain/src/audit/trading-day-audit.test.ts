@@ -503,31 +503,28 @@ describe("trading-day audit trail (migration 0121)", () => {
       after_values: { daily_pick_id: pick2.id, leftover_pallets: 4 },
     });
 
-    // Writes with no signed-in user: the service-role key (as an Edge
-    // Function would), then a direct database session (as a migration, the
-    // SQL Editor or a one-off repair script would).
-    const serviceRole = createServiceRoleClient();
-    expect(
-      (
-        await serviceRole
-          .from("daily_pick_products")
-          .update({ pallets_picked: 1 })
-          .eq("id", line2.id)
-      ).error,
-    ).toBeNull();
+    // Writes with no signed-in user. The service-role key (the WhatsApp
+    // dispatcher's) has no right to write these tables here — 0078 grants it
+    // only the notification tables — so it is refused and nothing is audited.
+    // The system path that can write them is a direct database session (a
+    // migration, the SQL Editor, a one-off repair script): no actor, origin
+    // direct_db.
+    const serviceRoleWrite = await createServiceRoleClient()
+      .from("daily_pick_products")
+      .update({ pallets_picked: 1 })
+      .eq("id", line2.id);
+    expect(serviceRoleWrite.error?.code).toBe("42501");
     await db.execute(
-      sql`update public.daily_pick_products set pallets_picked = 0 where id = ${line2.id}::uuid`,
+      sql`update public.daily_pick_products set pallets_picked = 1 where id = ${line2.id}::uuid`,
     );
-    const [, byServiceRole, byDatabase] = await auditOf(line2.id);
-    expect(byServiceRole).toMatchObject({
-      actor_id: null,
-      actor_origin: "api_service_role",
-      after_values: { pallets_picked: 1 },
-    });
-    expect(byDatabase).toMatchObject({
+    const line2Audit = await auditOf(line2.id);
+    expect(line2Audit).toHaveLength(2);
+    expect(line2Audit[1]).toMatchObject({
+      operation: "UPDATE",
       actor_id: null,
       actor_origin: "direct_db",
-      after_values: { pallets_picked: 0 },
+      before_values: { pallets_picked: 0 },
+      after_values: { pallets_picked: 1 },
     });
 
     // The office discards day 2 (never opened): one delete cascades to its
