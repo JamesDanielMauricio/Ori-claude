@@ -30,9 +30,9 @@ export interface OrderVarietyRow {
   // lines, which carry no live stock figure.
   limit?: number;
   // Two or more growers have this variety in stock today, so the order can
-  // name the one it would prefer — the "מגדל מועדף" button (workbook Task 36,
-  // migration 0095). Shown only while the row is editable; the choice itself
-  // lives in `comment` (preferred-grower.ts).
+  // name the one it would prefer (workbook Task 36, migration 0095) — in the
+  // line's popup, beside its comment (LineNoteDialog). Only while the row is
+  // editable; the choice itself lives in `comment` (preferred-grower.ts).
   choosesGrower?: boolean;
   // The grower `comment` names as preferred, or null: read by the host
   // against the same growers its chooser offers (preferred-grower.ts), so a
@@ -61,8 +61,7 @@ export interface OrderFamilyRow {
 // varieties — each with its own price/quantity/comment. One shared
 // presentation for both the live order screen (editable) and the
 // read-only historical order view (past, closed trading days);
-// `onChangePallets`/`onOpenComment`/`onChooseGrower` are omitted in the
-// read-only case.
+// `onChangePallets`/`onOpenComment` are omitted in the read-only case.
 //
 // The quantity is one typed number box everywhere, in steps of 0.1 (workbook
 // Task 35: a fraction of a pallet can be ordered). It replaced a dropdown on
@@ -77,14 +76,14 @@ export function OrderProductList({
   editable,
   onChangePallets,
   onOpenComment,
-  onChooseGrower,
   openAll = false,
 }: {
   families: OrderFamilyRow[];
   editable: boolean;
   onChangePallets?: (varietyId: string, value: string) => void;
+  // Opens the line's popup: its comment, and its "מגדל מועדף" when the row
+  // has `choosesGrower`.
   onOpenComment?: (varietyId: string) => void;
-  onChooseGrower?: (varietyId: string) => void;
   // Every family shown open, whatever was clicked: set by the office's order
   // popup while its product search holds text (James, 2026-12-15), so the
   // products a search finds are on screen without opening each family.
@@ -175,7 +174,6 @@ export function OrderProductList({
                         editable={editable}
                         onChangePallets={onChangePallets}
                         onOpenComment={onOpenComment}
-                        onChooseGrower={onChooseGrower}
                         onOpenPicture={setPictureFor}
                       />
                     ))}
@@ -211,14 +209,12 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   editable,
   onChangePallets,
   onOpenComment,
-  onChooseGrower,
   onOpenPicture,
   ...variety
 }: OrderVarietyRow & {
   editable: boolean;
   onChangePallets?: ((varietyId: string, value: string) => void) | undefined;
   onOpenComment?: ((varietyId: string) => void) | undefined;
-  onChooseGrower?: ((varietyId: string) => void) | undefined;
   onOpenPicture?: ((picture: { name: string; url: string }) => void) | undefined;
 }) {
   const limit = variety.limit;
@@ -227,11 +223,8 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   // and the send stops until it is lowered (OrderLinesEditor).
   const overLimit = limit !== undefined && Number(variety.pallets || 0) > limit;
   const limitId = `order-limit-${variety.varietyId}`;
-  const showsGrowerButton = editable && variety.choosesGrower === true;
-  const preferredGrower = showsGrowerButton ? (variety.preferredGrower ?? null) : null;
-  const preferredGrowerText = preferredGrower
-    ? `${PREFERRED_GROWER_LABEL}: ${preferredGrower}`
-    : undefined;
+  const choosesGrower = editable && variety.choosesGrower === true;
+  const preferredGrower = choosesGrower ? (variety.preferredGrower ?? null) : null;
   // A product with a quantity on the order is highlighted in its family
   // row's green (James, 2026-12-07), so an opened family shows at a glance
   // which of its products are filled in — the family's green says only that
@@ -241,17 +234,25 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
   // a tint across the whole row, as the warning under the name is, so the
   // problem is found by scrolling, not only by reading each box.
   const hasQuantity = Number(variety.pallets || 0) > 0;
-  const rowTone = overLimit ? "bg-danger-soft" : hasQuantity ? "bg-accent-soft" : "hover:bg-surface";
-  const noteText = variety.comment ? "עריכת הערה" : "הוספת הערה";
-  const growerText = preferredGrowerText ?? `בחירת ${PREFERRED_GROWER_LABEL}`;
+  const rowTone = overLimit
+    ? "bg-danger-soft"
+    : hasQuantity
+      ? "bg-accent-soft"
+      : "hover:bg-surface";
+  // One button for the comment and the grower (client's request,
+  // 2026-12-16), named for both when the product has growers to choose from.
+  // Its name says which grower is chosen, as the star button's did.
+  const noteText = `${variety.comment ? "עריכת הערה" : "הוספת הערה"}${
+    choosesGrower ? ` ו${PREFERRED_GROWER_LABEL}` : ""
+  }${preferredGrower ? ` (${PREFERRED_GROWER_LABEL}: ${preferredGrower})` : ""}`;
   return (
     <li
       className={`flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border/70 px-4 py-3 transition-colors duration-150 last:border-b-0 @2xl:gap-x-3 ${rowTone}`}
     >
       {/* Always one line, at every width (owner's request,
-          2026-12-09): the name's column, then the הערה and מגדל
-          מועדף buttons as icons (40px each), then the quantity
-          box. The name's column is `flex-1 min-w-0` — a zero
+          2026-12-09): the name's column, then the הערה button as
+          an icon (40px; it opens the מגדל מועדף choice too), then
+          the quantity box. The name's column is `flex-1 min-w-0` — a zero
           basis that may shrink to nothing — so it gives way and
           wraps its own words, and never pushes the controls onto
           a second line. (Below a 320px list the name used to take
@@ -339,12 +340,13 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
         </p>
       )}
       <div className="contents @2xl:flex @2xl:flex-1 @2xl:items-center @2xl:justify-end @2xl:gap-3">
-        {/* Icons alone, to fit the row on a phone: their names
-            are on the buttons for screen readers and as tooltips.
-            40×40, not the 36px of `sm`, because they repeat once
-            per catalogue row, so they are what gets mis-tapped.
-            A dot marks a written comment, as "✎" did; the star
-            fills once a grower is chosen, as "✓" did. */}
+        {/* An icon alone, to fit the row on a phone: its name is
+            on the button for screen readers and as a tooltip.
+            40×40, not the 36px of `sm`, because it repeats once
+            per catalogue row, so it is what gets mis-tapped. A
+            dot marks a written comment, as "✎" did; a small filled
+            star in its place marks a chosen grower, as the star
+            button that this one replaced did. */}
         {editable && (
           <button
             type="button"
@@ -356,22 +358,16 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
             }`}
           >
             <Icon name="note" className="h-5 w-5" />
-            {variety.comment && (
-              <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
+            {preferredGrower ? (
+              <Icon
+                name="star"
+                className="absolute end-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-surface fill-current p-px"
+              />
+            ) : (
+              variety.comment && (
+                <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
+              )
             )}
-          </button>
-        )}
-        {showsGrowerButton && (
-          <button
-            type="button"
-            aria-label={growerText}
-            title={growerText}
-            onClick={() => onChooseGrower?.(variety.varietyId)}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors duration-200 hover:bg-accent-soft hover:text-accent ${
-              preferredGrower ? "text-accent" : "text-ink-subtle"
-            }`}
-          >
-            <Icon name="star" className={`h-5 w-5 ${preferredGrower ? "fill-current" : ""}`} />
           </button>
         )}
         {/* Quantity + pack type together, matching the reference
@@ -391,8 +387,13 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
             aria-label={`כמות ${variety.packType ? PACK_TYPE_LABEL[variety.packType] : "משטחים"} — ${variety.varietyName}`}
             aria-describedby={limit === undefined ? undefined : limitId}
             aria-invalid={overLimit || undefined}
-            className={`${inputClassName} h-11 ps-3 font-semibold @2xl:w-32 ${
-              variety.packType ? "w-24 pe-12 @2xl:pe-14" : "w-18 pe-3 @2xs:w-24"
+            // Room for the pack type kept on the LEFT, named by side and not
+            // as `pe-`: a number box reads left to right (globals.css), so
+            // its inline end is the right — the room went there, the label
+            // sat on the left, and the typed number landed on top of it
+            // ("מ2שטחים", seen 2026-12-16).
+            className={`${inputClassName} h-11 font-semibold @2xl:w-32 ${
+              variety.packType ? "w-24 pl-12 pr-3 @2xl:pl-14" : "w-18 px-3 @2xs:w-24"
             } ${overLimit ? "ring-danger focus:ring-danger" : ""}`}
             value={variety.pallets}
             onWheel={blockWheel}
@@ -401,7 +402,8 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
             }
           />
           {variety.packType && (
-            <span className="pointer-events-none absolute inset-y-0 end-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
+            // On the left, the side the box keeps room on (see above).
+            <span className="pointer-events-none absolute inset-y-0 left-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
               {PACK_TYPE_LABEL[variety.packType]}
             </span>
           )}

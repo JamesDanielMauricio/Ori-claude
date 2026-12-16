@@ -138,6 +138,9 @@ function TodayOrderView() {
         tradingDayId={day.id}
         tradeDate={day.trade_date}
         readOnly={!isOrderEditable(day.phase)}
+        // A product search at the top, pinned while the catalogue scrolls
+        // (client's request, 2026-12-16).
+        searchable="page"
       />
     </div>
   );
@@ -202,6 +205,7 @@ function SpecificOrderView({ orderId }: { orderId: string }) {
           tradingDayId={order.trading_day_id}
           tradeDate={trade_date}
           readOnly={!isOrderEditable(phase)}
+          searchable="page"
         />
       </div>
     );

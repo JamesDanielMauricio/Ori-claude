@@ -190,6 +190,9 @@ choice goes into the product LINE's own comment (the row's "+ הערה"), not th
 choice and removed by "ללא העדפה", and the comment stays free text; the button shows only when two
 or more growers have the variety in stock that day, and only on an order that can still be changed;
 customers see grower names and nothing else; staff ordering on a customer's behalf get it too.
+Since 2026-12-16 (client's request) the choice is no longer a button of its own: it sits under the
+comment box in the line's one popup (`LineNoteDialog`), which shows the comment without the
+preference and writes it back in on "אישור" (`line-note.ts`). The stored text is unchanged.
 
 - **Why a function.** The order screen cannot tell when there is a choice: customers cannot read
   growers' picks or companies (`0066`), and the shop catalog adds every grower's picking into one
