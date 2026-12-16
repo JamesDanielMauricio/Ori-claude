@@ -439,6 +439,18 @@ describe("filterMatrixRows", () => {
     // in its variety: the lychee variety is "ליצי ארוז", the family "ליצ׳י".
     expect(filterMatrixRows(rows, "ליצ׳י").map((row) => row.varietyId)).toEqual([lychee.id]);
   });
+
+  // "שרי ויטני" — a family and a variety typed together, as they read on the
+  // row (James, 2026-12-16): each word may match either name.
+  it("matches a family and a variety typed together, in either order", () => {
+    expect(filterMatrixRows(rows, "ליצ׳י ארוז").map((row) => row.varietyId)).toEqual([lychee.id]);
+    expect(filterMatrixRows(rows, "ארוז ליצ׳י").map((row) => row.varietyId)).toEqual([lychee.id]);
+    expect(filterMatrixRows(rows, "  ליצ׳י   ארוז ").map((row) => row.varietyId)).toEqual([lychee.id]);
+  });
+
+  it("needs every word to match: a word found nowhere leaves nothing", () => {
+    expect(filterMatrixRows(rows, "ליצ׳י 100")).toHaveLength(0);
+  });
 });
 
 // Unsaved changes are numbers typed, cleared or suggested in the grid and not
