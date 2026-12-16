@@ -38,6 +38,15 @@ export interface RecordTableColumn<T> {
   // EDIT_COLUMN_MIN_WIDTH; a column whose control needs more room (two price
   // boxes side by side) passes its own.
   editMinWidth?: string;
+  // A fixed width (a Tailwind width class on its header cell) for a column
+  // whose values are short — a number, a yes/no — but whose label is long:
+  // the label wraps onto a second line instead of widening the column for
+  // nothing. Takes the place of editMinWidth, so it must leave room for the
+  // column's edit control too. A width on a cell is both the column's least
+  // and its most here: the table is `min-w-max`, which otherwise sizes every
+  // column to its one-line label; and when the table is stretched to fill a
+  // wide screen, the spare room goes to the columns without one.
+  width?: string;
   // Locks the column on in the column picker (shown there checked and
   // disabled). For a column holding controls the table can't do without —
   // on a grouped table, whichever column the caller puts each group's expand
@@ -677,7 +686,8 @@ export function RecordTable<T>({
                 <TableHead
                   key={column.key}
                   className={`align-top ${
-                    column.renderEdit ? (column.editMinWidth ?? EDIT_COLUMN_MIN_WIDTH) : ""
+                    column.width ??
+                    (column.renderEdit ? (column.editMinWidth ?? EDIT_COLUMN_MIN_WIDTH) : "")
                   }`}
                 >
                   <span className="block">{column.label}</span>
