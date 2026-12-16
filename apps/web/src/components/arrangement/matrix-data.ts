@@ -601,15 +601,21 @@ export function orderByRanks(
  * is as likely to be thinking of the family as of the exact variety name
  * they would otherwise have to spell. An empty query is the whole list
  * rather than nothing.
+ *
+ * Word by word: every word typed must appear in the family name or the
+ * variety name, in any order — so "שרי ויטני", a family and a variety as the
+ * row shows them, finds שרי · ויטני (James, 2026-12-16). Matching the whole
+ * phrase against one name at a time found nothing. A one-word search, or a
+ * phrase inside one name ("לימון 100"), matches exactly as it did.
  */
 export function filterMatrixRows(rows: MatrixProductRow[], query: string): MatrixProductRow[] {
-  const needle = query.trim().toLocaleLowerCase("he");
-  if (!needle) return rows;
-  return rows.filter(
-    (row) =>
-      row.varietyName.toLocaleLowerCase("he").includes(needle) ||
-      row.familyName.toLocaleLowerCase("he").includes(needle),
-  );
+  const words = query.toLocaleLowerCase("he").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return rows;
+  return rows.filter((row) => {
+    const variety = row.varietyName.toLocaleLowerCase("he");
+    const family = row.familyName.toLocaleLowerCase("he");
+    return words.every((word) => variety.includes(word) || family.includes(word));
+  });
 }
 
 /**
