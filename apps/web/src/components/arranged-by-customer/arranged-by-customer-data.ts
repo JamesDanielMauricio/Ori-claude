@@ -8,7 +8,8 @@ import type { ArrangedRecordRow, ArrangedVariety } from "@/lib/queries/order-his
 // (side_bar_v2's "סידור לפי לקוח", tab `arranged history`). One card per
 // customer who has pallets arranged on the day, each listing that customer's
 // arrangement records: product, grower, pallets and, when the customer may
-// see it, the price. Read-only.
+// see it, the price. Each item carries the office's check, and each customer
+// the office's comment for the day (migration 0120).
 
 export interface ArrangedLine {
   id: string;
@@ -17,6 +18,8 @@ export interface ArrangedLine {
   pallets: number;
   /** The price as shown, or null when it is not shown (see showsPrice). */
   price: string | null;
+  /** The office's check on the item (migration 0120). */
+  checked: boolean;
 }
 
 export interface ArrangedCustomer {
@@ -75,6 +78,7 @@ export function groupArrangedByCustomer(
       productLabel: arrangedProductLabel(record.daily_pick_products?.product_varieties ?? null),
       growerName: record.daily_pick_products?.daily_picks?.companies?.name ?? "—",
       pallets: record.quantity_pallets,
+      checked: record.checked === true,
       price: showsPrice(record, shopShowsPrices)
         ? formatPriceByType({
             priceType: record.price_type,

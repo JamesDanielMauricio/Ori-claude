@@ -864,6 +864,12 @@ needed. Like the source's "Distributor (customer orders)" screen: for the sideba
 customer with pallets arranged, each listing its `arrangement_records` with product, grower and
 pallets, and the price only when the customer may see prices, the record has a price type and the
 day's shop shows prices. A search narrows the cards by customer name.
+Since migration 0120 (client's request, 2026-12-16) each item has a check beside its pallets
+(`arrangement_records.checked`, written by a plain update the existing
+`arrangement_records_write_backoffice` policy allows) that turns its row green, and each customer
+card has the office's comment for the day (`arranged_customer_comments`, one row per trading day and
+customer, backoffice-only RLS, never sent to the customer). Both are written in place with no edit
+mode, on any day, open or closed.
 
 **The `mainalert` gap-mapping question, resolved against the live data a second time** (Prompt 10's
 migration plan had gotten one row wrong): of the 11 `mainalert` rows, id 5 ("this is a reminder to

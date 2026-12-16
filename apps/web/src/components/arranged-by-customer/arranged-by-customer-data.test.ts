@@ -16,6 +16,7 @@ function record(overrides: Partial<ArrangedRecordRow> & { id: string }): Arrange
     price_range_from: null,
     price_range_to: null,
     price_type: null,
+    checked: false,
     companies: { name: "שוק תל אביב", can_see_product_prices: true },
     daily_pick_products: {
       product_varieties: { name: "שרי", sizes: "5", product_families: { name: "עגבניה" } },
@@ -83,6 +84,7 @@ describe("groupArrangedByCustomer", () => {
       quantity_pallets: 2.5,
       price: 12,
       price_type: "fixed",
+      checked: true,
     }),
     record({
       id: "r3",
@@ -111,7 +113,10 @@ describe("groupArrangedByCustomer", () => {
       growerName: "גולדי",
       pallets: 2.5,
       price: "₪12",
+      checked: true,
     });
+    // The office's check (migration 0120) follows each record.
+    expect(customers[0]!.lines.map((l) => l.checked)).toEqual([false, true]);
   });
 
   it("shows no price when the day's shop does not show prices", () => {
