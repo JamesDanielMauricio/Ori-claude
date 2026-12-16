@@ -128,13 +128,15 @@ export function GrowerSupplyColumn({
 
   return (
     // Side by side (from `lg`, arrangement.tsx's grid), this column scrolls on
-    // its own: capped at 70% of the screen's height like the list screens,
-    // with the title and filter pinned and only the list below them
+    // its own: capped at the room left under the screen's title and product
+    // strip (about 11rem; client, 2026-12-16 — it was 70% of the screen,
+    // which left a band unused under both columns), never below 22rem on a
+    // short window, with the title and filter pinned and only the list below them
     // scrolling, so the wheel moves the column under the mouse rather than
     // the whole page. Stacked on smaller screens, the page scrolls as before.
     // `min-h-0` is what lets the list shrink to fit under the cap (a flex
     // item will not go below its content's height without it).
-    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
+    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[max(22rem,calc(100dvh-11rem))] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">מגדלים</h2>
         {/* "X מתוך Y" while the product filter narrows the list. One string

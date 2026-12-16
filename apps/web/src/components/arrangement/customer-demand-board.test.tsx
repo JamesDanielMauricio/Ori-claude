@@ -281,18 +281,16 @@ describe("CustomerDemandBoard: the family's middle group", () => {
 
   // Real family names run to 23 characters ("פלפל אדום / כתום / צהוב", dev,
   // 2026-12-12), so the middle rule can be 40: on a phone it must wrap, not be
-  // cut off at the board's edge.
-  it("lets a long rule wrap on a narrow screen: the words may shrink, the dashes keep a minimum width", () => {
+  // cut off at the board's edge. (The rule became a heading band on
+  // 2026-12-16; its words still wrap.)
+  it("lets a long heading wrap on a narrow screen: the words may shrink, never cut off", () => {
     const html = render({ customers: withSibling });
     const at = html.indexOf(`>${MIDDLE_RULE}<`);
-    const row = html.slice(html.lastIndexOf("<div", at), html.indexOf("</div>", at));
     const words = /<span class="([^"]*)">[^<]*$/.exec(html.slice(0, at + 1))?.[1];
-    const dashes = [...row.matchAll(/<span aria-hidden="true" class="([^"]*)"/g)].map((match) => match[1]);
     expect(words).toBeDefined();
     expect(words).not.toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(words).not.toMatch(/(^|\s)truncate(\s|$)/);
     expect(words).toMatch(/(^|\s)min-w-0(\s|$)/);
-    expect(dashes).toHaveLength(2);
-    for (const dash of dashes) expect(dash).toMatch(/(^|\s)min-w-\d/);
   });
 
   it("writes each rule as one piece of text, so a translated page can swap it", () => {
@@ -322,5 +320,46 @@ describe("CustomerDemandBoard: the family's middle group", () => {
     const stats = html.slice(html.indexOf("title=\"הוזמן 1, חולק 1\""));
     expect(stats).toMatch(/^[^]*?<span class="font-semibold text-warning">1<\/span>/);
     expect(stats.slice(0, stats.indexOf("</span></span>"))).not.toContain("text-accent");
+  });
+});
+
+// Client, 2026-12-16: "Separators need to be clearer". Each group is headed
+// by a band with its name and how many cards are in it — the top group
+// included, which had no heading — and the heading stays pinned at the top
+// of the scrolling column while its group scrolls under it.
+describe("CustomerDemandBoard: group headings", () => {
+  const headings = (html: string) =>
+    [...html.matchAll(/<h3[^>]*>(?:<span aria-hidden="true"[^>]*><\/span>)?<span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span><\/h3>/g)].map(
+      (match) => `${match[1]}|${match[2]}`,
+    );
+
+  it("heads every group, the top one with the selected variety, each with its count", () => {
+    expect(headings(render())).toEqual(["הזמינו מאיה|2", `${RULE}|3`]);
+    expect(headings(render({ customers: withSibling }))).toEqual([
+      "הזמינו מאיה|2",
+      `${MIDDLE_RULE}|1`,
+      `${RULE}|3`,
+    ]);
+  });
+
+  it("puts the top heading above the top group's cards", () => {
+    const html = render();
+    const heading = html.indexOf("הזמינו מאיה");
+    expect(heading).toBeGreaterThan(-1);
+    expect(heading).toBeLessThan(html.indexOf('aria-label="אברהם שיווק"'));
+  });
+
+  it("counts the cards the search leaves", () => {
+    expect(headings(render({ search: "אבר" }))).toEqual(["הזמינו מאיה|2", `${RULE}|1`]);
+  });
+
+  it("has no headings while no product is selected", () => {
+    expect(headings(render({ selection: null, selected: null }))).toEqual([]);
+  });
+
+  it("pins each heading to the top of the scrolling column, from lg", () => {
+    const tags = [...render({ customers: withSibling }).matchAll(/<h3 class="([^"]*)"/g)].map((m) => m[1]);
+    expect(tags).toHaveLength(3);
+    for (const cls of tags) expect(cls).toMatch(/(^|\s)lg:sticky(\s|$)/);
   });
 });

@@ -71,10 +71,14 @@ export function ProductStrip({
 
   return (
     <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70">
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 px-5 py-4">
+      {/* One compact row (client, 2026-12-16: "very little room for client
+          cards"): the product, then each figure as "label number" on one
+          line, rather than a label over a large numeral — about half the
+          height, so the customer list below gets the difference. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2">
         {product ? (
-          <div className="group flex min-w-0 items-center gap-3.5">
-            <ProductThumbnail imageUrl={product.imageUrl} />
+          <div className="group flex min-w-0 items-center gap-2.5">
+            <ProductThumbnail imageUrl={product.imageUrl} size="sm" />
             <div className="min-w-0">
               {/* Family above, variety below. The reference sets the family
                   as the headline and the variety as a smaller line under it,
@@ -93,7 +97,7 @@ export function ProductStrip({
           <p className="text-sm text-ink-muted">בחר מוצר מכרטיס של מגדל כדי לסדר אותו ללקוחות.</p>
         )}
 
-        <div className="flex flex-wrap items-start gap-x-7 gap-y-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
           {STATS.map((stat) => {
             const value = product ? product[stat.key] : null;
             // Only "נותר" carries a colour, and only when it has gone
@@ -111,17 +115,14 @@ export function ProductStrip({
                 key={stat.key}
                 role="group"
                 aria-label={stat.label}
-                className="min-w-[4.5rem]"
+                className="flex items-baseline gap-1.5"
                 title={stat.hint}
               >
-                <p
-                  aria-hidden
-                  className="text-xs font-semibold tracking-[0.08em] text-ink-subtle"
-                >
+                <p aria-hidden className="text-xs font-semibold text-ink-subtle">
                   {stat.label}
                 </p>
                 <p
-                  className={`font-display mt-1 text-2xl leading-none ${
+                  className={`font-display text-lg leading-none ${
                     negative ? "text-danger" : stat.key === "overbookingAllowed" ? "text-warning" : "text-ink"
                   }`}
                   dir="ltr"
@@ -133,11 +134,16 @@ export function ProductStrip({
           })}
 
           {product && (
-            <div role="group" aria-label="מחיר" className="min-w-[4.5rem]" title="המחיר הנוכחי של המוצר">
-              <p aria-hidden className="text-xs font-semibold tracking-[0.08em] text-ink-subtle">
+            <div
+              role="group"
+              aria-label="מחיר"
+              className="flex items-baseline gap-1.5"
+              title="המחיר הנוכחי של המוצר"
+            >
+              <p aria-hidden className="text-xs font-semibold text-ink-subtle">
                 מחיר
               </p>
-              <p className="font-display mt-1 text-2xl leading-none text-ink">{priceLabel}</p>
+              <p className="font-display text-lg leading-none text-ink">{priceLabel}</p>
             </div>
           )}
 
@@ -145,7 +151,7 @@ export function ProductStrip({
             <button
               type="button"
               onClick={() => onEditPrice(product.varietyId)}
-              className="mt-4 flex h-9 shrink-0 items-center rounded-md px-3 text-xs font-semibold text-ink-muted ring-1 ring-inset ring-border-strong transition-colors duration-200 hover:bg-accent-soft/70 hover:text-accent"
+              className="flex h-8 shrink-0 items-center rounded-md px-3 text-xs font-semibold text-ink-muted ring-1 ring-inset ring-border-strong transition-colors duration-200 hover:bg-accent-soft/70 hover:text-accent"
             >
               ערוך מחיר
             </button>
@@ -159,7 +165,7 @@ export function ProductStrip({
           every action on the screen, and leaving it implicit is how produce
           ends up allocated off the wrong grower. */}
       {selected && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border bg-accent-soft/40 px-5 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border bg-accent-soft/40 px-4 py-1.5">
           <p className="text-xs text-ink-muted">
             מסדר מ־<span className="font-semibold text-accent">{selected.grower.growerName}</span>
           </p>
