@@ -34,7 +34,11 @@ Claude before the next merge.
 **Still by hand, live only:**
 - fixes to real records: one-off SQL that is not a migration, which Claude
   labels "live only";
-- deploying the `whatsapp-dispatch` edge function.
+- deploying the `whatsapp-dispatch` edge function;
+- only if the trading-day audit (migration 0121) ever stops a save: turn it
+  off with `packages/db/scripts/trading-day-audit-off.sql` (history is kept)
+  and back on with `trading-day-audit-on.sql`, then tell Claude. Its read-only
+  checks are in `trading-day-audit-checks.sql`.
 
 ## One-time setup, in this order
 
