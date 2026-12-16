@@ -227,9 +227,8 @@ the distributor — this exercises the actual close-out sequence.
       reminder — the reminder is disabled once that customer's order is already submitted.
 - [ ] **סידור לפי לקוח** (`/backoffice/order-history`, read-only; it replaced "Order History"):
       picking a date shows a card for every customer with pallets arranged that day, each row a
-      product, its grower and the pallets; the price shows only when the customer may see prices,
-      the record has a price type and the day's shop shows prices. The search narrows the cards by
-      customer name. A date with no trading day shows a sensible empty state, not an error.
+      product, its grower and the pallets (no price column, and no heading over the ✓ column). The
+      search narrows the cards by customer name. A date with no trading day shows a sensible empty state, not an error.
       The ✓ beside an item's pallets turns its row green and back at once, and stays after a
       reload and on another office device; the card counts "סומנו N מתוך M". Each card's הערה box
       saves on Enter or leaving it ("נשמר"), Esc undoes the typing, and emptying it removes the

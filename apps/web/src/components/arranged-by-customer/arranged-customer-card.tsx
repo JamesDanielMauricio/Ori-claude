@@ -58,7 +58,6 @@ export function ArrangedCustomerCard({
     onSettled: () => queryClient.invalidateQueries({ queryKey: recordsKey }),
   });
 
-  const anyPrice = customer.lines.some((line) => line.price !== null);
   const checkedCount = customer.lines.filter((line) => line.checked).length;
 
   return (
@@ -84,20 +83,26 @@ export function ArrangedCustomerCard({
               <TableHead>מוצר</TableHead>
               <TableHead>מגדל</TableHead>
               <TableHead className="text-end">משטחים</TableHead>
-              <TableHead className="w-14 text-center">
+              {/* No heading over the checks (client, 2026-12-17): the
+                  buttons speak for themselves. Named for screen readers. */}
+              <TableHead className="w-14">
                 <span className="sr-only">סימון</span>
-                <Icon name="check" className="mx-auto h-4 w-4" />
               </TableHead>
-              {anyPrice && <TableHead className="text-end">מחיר</TableHead>}
             </tr>
           </TableHeader>
           <TableBody>
             {customer.lines.map((line) => (
               <TableRow
                 key={line.id}
-                // Green while checked, as the client asked — kept under the
-                // pointer too (`!` over the row's own lighter hover tint).
-                className={line.checked ? "bg-accent-soft! hover:bg-accent-soft!" : ""}
+                // Green while checked, as the client asked, and only then: the
+                // table's usual hover tint and edge bar are switched off here
+                // (`!`), since they looked like a check (2026-12-17). The ✓
+                // button keeps its own hover.
+                className={
+                  line.checked
+                    ? "bg-accent-soft! hover:bg-accent-soft! hover:shadow-none!"
+                    : "hover:bg-transparent! hover:shadow-none!"
+                }
               >
                 <TableCell className="font-medium text-ink">{line.productLabel}</TableCell>
                 <TableCell className="text-ink-muted">{line.growerName}</TableCell>
@@ -120,11 +125,6 @@ export function ArrangedCustomerCard({
                     <Icon name="check" className="h-4 w-4" />
                   </button>
                 </TableCell>
-                {anyPrice && (
-                  <TableCell className="text-end tabular-nums text-ink-muted">
-                    {line.price ?? ""}
-                  </TableCell>
-                )}
               </TableRow>
             ))}
           </TableBody>
