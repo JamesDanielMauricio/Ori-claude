@@ -293,7 +293,8 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     const peopleOnly = await queueForNobody("shop_open");
     await db.update(companies).set({ whatsappGroupId: `grp-${randomUUID()}` }).where(eq(companies.id, peopleOnly.companyId));
     const listedUser = await createTestProfile({ companyId: peopleOnly.companyId, role: "customer" });
-    fileCleanupFns.push(() => deleteTestUser(listedUser.userId));
+    // Cleanup runs last-in, first-out: the user goes before its company.
+    cleanupFns.push(() => deleteTestUser(listedUser.userId));
     const listed = await queueForNobody("order_reminder", { recipientUserIds: [listedUser.userId] });
     const overridden = await queueForNobody("order_reminder");
 
@@ -318,9 +319,15 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
 
   it("two recipients, one unreachable: three tries reach only it, then 'send again' gives three fresh tries and contacts only it (0122)", async () => {
     const company = await createTestCompany(`לקוח שני נמענים ${randomUUID()}`, "customer");
+    cleanupFns.push(async () => {
+      await db.delete(notificationOutbox).where(eq(notificationOutbox.recipientCompanyId, company.id));
+      await deleteTestCompany(company.id);
+    });
+    // Pushed after the company's cleanup, so they run before it (last-in,
+    // first-out): a company with users cannot be deleted.
     for (const phone of ["0500000021", "0500000022"]) {
       const person = await createTestProfile({ companyId: company.id, role: "customer", phoneNumber: phone });
-      fileCleanupFns.push(() => deleteTestUser(person.userId));
+      cleanupFns.push(() => deleteTestUser(person.userId));
     }
     const row = await createTestOutboxRow({
       tradingDayId: dayId,
@@ -328,10 +335,6 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
       recipientCompanyId: company.id,
       templateKey: "order_reminder",
       payload: { tradeDate: "2026-12-17", lines: [] },
-    });
-    cleanupFns.push(async () => {
-      await db.delete(notificationOutbox).where(eq(notificationOutbox.id, row.id));
-      await deleteTestCompany(company.id);
     });
     await db.update(notificationSettings).set({ whatsappEnabled: true }).where(eq(notificationSettings.id, true));
 
