@@ -24,6 +24,7 @@ import { toSubmitOrderRpcArgs } from "../customer/schemas";
 import { getDailyOrderForCustomer, getOrderProductLine } from "../customer/test-helpers";
 import { toSavePickLinesRpcArgs, toSendPickReminderRpcArgs } from "../grower/schemas";
 import {
+  toCloseArrangementRpcArgs,
   toDiscardBusinessDayRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toOpenShopRpcArgs,
@@ -137,7 +138,12 @@ describe("trading-day audit trail (migration 0121)", () => {
     );
     ok(await office.client.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true })));
     ok(await office.client.rpc("close_shop"));
-    ok(await office.client.rpc("close_arrangement"));
+    ok(
+      await office.client.rpc(
+        "close_arrangement",
+        toCloseArrangementRpcArgs({ tradingDayId: day0.id }),
+      ),
+    );
     expect(await getPickProductLine(pick0.id, grower.varietyId)).toMatchObject({
       endOfDayLeftoverPallets: "2.00",
     });
@@ -425,7 +431,12 @@ describe("trading-day audit trail (migration 0121)", () => {
       },
     });
     started = performance.now();
-    const endOfDay = ok(await office.client.rpc("close_arrangement"));
+    const endOfDay = ok(
+      await office.client.rpc(
+        "close_arrangement",
+        toCloseArrangementRpcArgs({ tradingDayId: day1.id }),
+      ),
+    );
     const closeMs = performance.now() - started;
     expect(endOfDay).toMatchObject({ trading_day_id: day1.id, performed_by: office.userId });
 
