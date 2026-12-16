@@ -321,10 +321,14 @@ test.describe("Backoffice — Growers", () => {
     await variety.uncheck();
     await picker.getByRole("button", { name: "ביטול", exact: true }).click();
     await expect(picker).toBeHidden();
+    // An optimistic write would change the chips at once.
+    await expect(growerRow).toContainText(grower.varietyName);
     expect(await inSeason()).toContain(grower.varietyId);
 
     await chips.click();
     await picker.getByLabel("סינון מוצרים בעונה").fill(grower.varietyName);
+    // ביטול dropped the untick: the popup starts again from the stored list.
+    await expect(variety).toBeChecked();
     await variety.uncheck();
     await picker.getByRole("button", { name: "שמור", exact: true }).click();
     await expect(picker).toBeHidden();

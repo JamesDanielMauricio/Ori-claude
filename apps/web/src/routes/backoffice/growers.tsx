@@ -316,16 +316,11 @@ export default function GrowersPage() {
   // field it isn't sent — so nothing else about the grower moves. Never
   // touches `editingId`: another row may be mid-edit, and its unsaved form
   // must survive this save.
-  const quickSaveOptimistic = optimisticUpdate<
-    Map<string, string[]>,
-    { row: GrowerCompany; ids: Set<string> }
-  >(queryClient, growerProductsQueryKey, (byCompany, { row, ids }) => {
-    if (!byCompany) return byCompany;
-    const next = new Map(byCompany);
-    next.set(row.id, [...ids]);
-    return next;
-  });
-
+  //
+  // Unlike the row save, several of these can be in flight at once (one per
+  // row), so a failed one puts back only ITS grower's list — restoring the
+  // whole map from before it started would also undo another grower's save
+  // that succeeded in the meantime — and the list is re-read either way.
   const quickSaveMutation = useMutation({
     mutationFn: async ({ row, ids }: { row: GrowerCompany; ids: Set<string> }) => {
       const { error } = await supabase.rpc(
@@ -334,16 +329,33 @@ export default function GrowersPage() {
       );
       if (error) throw error;
     },
-    onMutate: quickSaveOptimistic.onMutate,
+    onMutate: async ({ row, ids }) => {
+      await queryClient.cancelQueries({ queryKey: growerProductsQueryKey });
+      const previous = queryClient.getQueryData<Map<string, string[]>>(growerProductsQueryKey);
+      const before = previous?.get(row.id);
+      queryClient.setQueryData<Map<string, string[]>>(growerProductsQueryKey, (current) =>
+        current ? new Map(current).set(row.id, [...ids]) : current,
+      );
+      return { before };
+    },
     onSuccess: () => {
       showToast("הנתונים נשמרו.", "success");
       void queryClient.invalidateQueries({ queryKey: growersQueryKey });
-      void queryClient.invalidateQueries({ queryKey: growerProductsQueryKey });
       invalidateGrowerReaders();
     },
-    onError: mergeOnError(quickSaveOptimistic.onError, (error: { message?: string }) => {
+    onError: (error: { message?: string }, { row }, context) => {
+      queryClient.setQueryData<Map<string, string[]>>(growerProductsQueryKey, (current) => {
+        if (!current) return current;
+        const next = new Map(current);
+        if (context?.before) next.set(row.id, context.before);
+        else next.delete(row.id);
+        return next;
+      });
       showToast(`השמירה נכשלה: ${errorMessage(error)}`, "error");
-    }),
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: growerProductsQueryKey });
+    },
   });
 
   // The other screens that read these same grower rows under keys of their
@@ -501,7 +513,18 @@ export default function GrowersPage() {
             selectedIds={new Set(stored)}
             onSave={(ids) =>
               void confirmRemovals(row.id, row.name, ids, () =>
-                quickSaveMutation.mutate({ row, ids }),
+                quickSaveMutation.mutate({
+                  // The grower's details as they are when the save is SENT,
+                  // not when שמור was pressed: the stock warning can stay
+                  // open while the list is re-read, and save_grower writes
+                  // these fields back — an older copy would undo someone
+                  // else's change to them.
+                  row:
+                    queryClient
+                      .getQueryData<GrowerCompany[]>(growersQueryKey)
+                      ?.find((current) => current.id === row.id) ?? row,
+                  ids,
+                }),
               )
             }
             // Not while this row's own save is still running: a second
