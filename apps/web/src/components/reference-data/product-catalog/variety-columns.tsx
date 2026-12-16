@@ -63,28 +63,28 @@ function PriceEdit({
   }
   if (form.priceType === "range") {
     return (
-      <div className="flex items-center gap-1">
+      // One box above the other, not side by side: the column is sized to
+      // the prices it shows ("₪4–₪6", "תקליט + ₪1.5"), and two boxes in a row
+      // would need it twice as wide on every row for this one type.
+      <div className="flex flex-col items-stretch gap-1">
         <input
           type="number"
           step="0.01"
           aria-label="מחיר מ-"
           placeholder="מ-"
-          className={`${inputClassName} w-0 min-w-0 flex-1`}
+          className={`${inputClassName} w-full`}
           value={form.priceRangeFrom}
           onWheel={blockWheel}
           onChange={(event) =>
             setForm((current) => ({ ...current, priceRangeFrom: event.target.value }))
           }
         />
-        <span aria-hidden className="text-ink-subtle">
-          –
-        </span>
         <input
           type="number"
           step="0.01"
           aria-label="מחיר עד"
           placeholder="עד"
-          className={`${inputClassName} w-0 min-w-0 flex-1`}
+          className={`${inputClassName} w-full`}
           value={form.priceRangeTo}
           onWheel={blockWheel}
           onChange={(event) =>
@@ -237,6 +237,9 @@ export function buildVarietyColumns({
     {
       key: "packType",
       label: "סוג אריזה",
+      // "משטחים" whole, with the ✓ its list row adds when chosen — at the
+      // 7.5rem default it read "מש…".
+      editMinWidth: "min-w-[9rem]",
       render: (row) => orDash(row.pack_type ? PACK_TYPE_LABEL[row.pack_type] : null),
       renderEdit: () => (
         <Select
@@ -258,6 +261,12 @@ export function buildVarietyColumns({
     {
       key: "priceType",
       label: "סוג מחיר",
+      // Room for the longest name, "תקליט + ₪1.5", whole — in the field and
+      // in its list, whose rows add a ✓ beside the chosen one. At the 7.5rem
+      // default every תקליט ± type read "תקלי…" and they couldn't be told
+      // apart. On a phone the table scrolls sideways, so this only adds to
+      // that scroll; nothing else gets narrower.
+      editMinWidth: "min-w-[11rem]",
       render: (row) => {
         const type = parsePriceType(row.price_type);
         return orDash(type ? PRICE_TYPE_LABELS[type] : row.price_type);
@@ -275,8 +284,9 @@ export function buildVarietyColumns({
     {
       key: "price",
       label: "מחיר",
-      // Room for the טווח type's two boxes side by side.
-      editMinWidth: "min-w-[10rem]",
+      // Sized to what it shows — "תקליט + ₪1.5" is the widest — not to an
+      // edit control: the טווח type's two boxes stack (PriceEdit).
+      width: "w-[7.5rem]",
       render: (row) =>
         orDash(
           formatPriceByType({
@@ -291,6 +301,8 @@ export function buildVarietyColumns({
     {
       key: "overbooking",
       label: "הזמנת יתר",
+      // A short number: room for a three-digit box, the label wraps.
+      width: "w-24",
       render: (row) => row.no_overbooking,
       renderEdit: () => (
         <input
@@ -310,6 +322,8 @@ export function buildVarietyColumns({
     {
       key: "orderCap",
       label: "מקס' הזמנות ללקוח",
+      // A short number; the label wraps onto two lines (at w-24, three).
+      width: "w-28",
       // The customer order screen's dropdown (order-product-list.tsx) reads
       // this as its own ceiling — never applied to a backoffice
       // on-behalf-of edit, where staff may deliberately exceed it. 0 and
@@ -348,6 +362,8 @@ export function buildVarietyColumns({
     {
       key: "seasonal",
       label: "בעונה",
+      // The widest value is the "לא בעונה" pill, and its checkbox when edited.
+      width: "w-28",
       render: (row) => (
         <StatusPill tone={row.is_seasonal_available ? "accent" : "neutral"} dot>
           {row.is_seasonal_available ? "בעונה" : "לא בעונה"}
@@ -371,6 +387,8 @@ export function buildVarietyColumns({
     {
       key: "highlight",
       label: "הבלטת תנודות מחיר",
+      // כן / לא; the label wraps onto two lines (at w-24, three).
+      width: "w-28",
       render: (row) => (row.highlight_price_fluctuations ? "כן" : "לא"),
       renderEdit: () => (
         <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
