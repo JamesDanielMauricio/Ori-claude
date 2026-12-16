@@ -62,7 +62,7 @@ async function signInToProducts(page: Page, email: string, password: string) {
 
 // Drives the Products screen through the browser — a create and an edit
 // through the real form and `save_product` RPC, including the overbooking
-// field and the seasonal-availability flag.
+// field. (The seasonal-availability flag lost its column on 2026-12-16.)
 test.describe("Backoffice — Products", () => {
   const cleanupFns: Array<() => Promise<void>> = [];
 
@@ -70,16 +70,11 @@ test.describe("Backoffice — Products", () => {
     await runCleanup(cleanupFns);
   });
 
-  test("creates a product, then edits its price, overbooking buffer and seasonal flag", async ({
+  test("creates a product, then edits its overbooking buffer", async ({
     page,
   }) => {
     const family = await createTestProductFamily();
     cleanupFns.push(() => deleteTestProductFamily(family.id));
-    // Somewhere to move the variety to: moving between families is the one
-    // thing the "משפחה" dropdown is still needed for.
-    const otherFamily = await createTestProductFamily();
-    cleanupFns.push(() => deleteTestProductFamily(otherFamily.id));
-
     const company = await createTestCompany();
     cleanupFns.push(() => deleteTestCompany(company.id));
     const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
@@ -89,9 +84,9 @@ test.describe("Backoffice — Products", () => {
 
     const productName = `זן E2E ${randomUUID()}`;
     await addVarietyToFamily(page, family.name);
-    // The whole point of adding from inside a family: the draft arrives
-    // already assigned to it, so there is no dropdown step to perform here.
-    await expect(editingRow(page)).toContainText(family.name);
+    // Adding from inside a family assigns the draft to it — checked after the
+    // save below, by finding the product under the family's name.
+    await expect(editingRow(page)).toHaveCount(1);
     // Nothing typed yet, so nothing to save: the family the draft arrived
     // with is not an edit.
     await expect(editingRow(page).getByRole("button", { name: "שמור", exact: true })).toBeDisabled();
@@ -113,36 +108,32 @@ test.describe("Backoffice — Products", () => {
       if (id) await deleteTestProductVariety(id);
     });
 
-    // Edit: bump the overbooking buffer and turn off seasonal availability
-    // — both real PRD fields (product-catalog-family-and-variety.md's "No
+    // Edit: bump the overbooking buffer — a
+    // real PRD field (product-catalog-family-and-variety.md's "No
     // Overbooking") this screen is the only place that can change. The
     // row's own pencil icon turns the row itself into the edit form, so
     // the rest of this step reads fields directly off the page — safe
     // since only one row can be mid-edit at a time.
     await productRow.getByRole("button", { name: "ערוך" }).click();
-    await chooseOption(
-      editingRow(page).getByRole("combobox", { name: "משפחה", exact: true }),
-      otherFamily.name,
-    );
     await editingRow(page).getByLabel("חריגת הזמנה מותרת (No Overbooking)").fill("3");
-    await editingRow(page).getByLabel("זמין בעונה הנוכחית").click();
 
     await editingRow(page).getByRole("button", { name: "שמור" }).click();
 
-    // The "בעונה"/"לא בעונה" column is its own cell now, not a badge glued
-    // to the row's clickable name — and it appears on every out-of-season
-    // product in a seeded catalog, so it has to be read off THIS product's
-    // own row.
-    await expect(productRow).toContainText("לא בעונה", { timeout: 15000 });
-
-    // The family move was saved, not just drawn: after a reload the variety
-    // still sits under the other family. The row leaving edit mode is the
-    // wait — that only happens once the server accepts the save, so the
-    // reload can't cut the request off.
+    // The save went through, not just drawn: after a reload the variety is
+    // still there, under the family it was added in: the family's name finds
+    // its header (collapsed — a search on a family's name lists families), and
+    // opening it shows the product. The row leaving edit mode is the wait
+    // — that only happens once the server accepts the save, so the reload
+    // can't cut the request off. (The family used to be checked after a move
+    // between families; the משפחה column went on 2026-12-16.)
     await expect(editingRow(page)).toHaveCount(0, { timeout: 15000 });
     await page.reload();
-    await page.getByPlaceholder("חיפוש מוצר, זן או משפחה").fill(productName);
-    await expect(productRow).toContainText(otherFamily.name, { timeout: 15000 });
+    await page.getByPlaceholder("חיפוש מוצר, זן או משפחה").fill(family.name);
+    const expand = page.getByRole("button", { name: `הרחב ${family.name}`, exact: true });
+    const collapse = page.getByRole("button", { name: `כווץ ${family.name}`, exact: true });
+    await expect(expand.or(collapse)).toBeVisible({ timeout: 15000 });
+    if (await expand.isVisible()) await expand.click();
+    await expect(productRow).toBeVisible({ timeout: 15000 });
   });
 
   // The family half of the screen: the catalog's grouping level is a record

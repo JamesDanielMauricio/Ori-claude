@@ -10,6 +10,7 @@ import {
   dailyPicks,
   growerProducts,
   notificationOutbox,
+  orderSubmissionLogs,
   productVarieties,
   tradingDays,
 } from "@ori/db/schema";
@@ -1213,6 +1214,93 @@ describe("arrangement module", () => {
     expect(saved.error?.code).toBe(ARRANGEMENT_ERROR_CODES.CONFLICT);
     const records = await recordsOn(pickProductId);
     expect(records.map((record) => Number(record.quantity_pallets))).toEqual([1]);
+  }, 30000);
+
+  // Migration 0119 (client via James, 2026-12-16): a customer the office
+  // arranges to counts as having sent their order, "as if they ordered"; when
+  // the last arrangement to them is taken away, and they never sent the order
+  // themselves, it goes back to open.
+  async function orderOf(tradingDayId: string, customerCompanyId: string) {
+    const [row] = await db
+      .select({ id: dailyOrders.id, status: dailyOrders.status, submittedAt: dailyOrders.submittedAt })
+      .from(dailyOrders)
+      .where(
+        and(eq(dailyOrders.tradingDayId, tradingDayId), eq(dailyOrders.customerCompanyId, customerCompanyId)),
+      );
+    return row!;
+  }
+
+  it("arranging to a customer whose order is still open marks it sent, and taking the last arrangement away reopens it", async () => {
+    const pushed = await customerWhoOrdersNothing();
+    const secondGrower = await anotherGrower();
+    const { day, pickProductId: line, grower } = await setUpDayWithSupplyAndDemand(10, 3);
+    const other = await addLotOfSameProduct(day.id, secondGrower, grower.varietyId, 5);
+    expect((await orderOf(day.id, pushed.id)).status).toBe("open");
+
+    const first = await arrangeNow(line, pushed.id, 2);
+    const sent = await orderOf(day.id, pushed.id);
+    expect(sent.status).toBe("submitted");
+    expect(sent.submittedAt).not.toBeNull();
+    const second = await arrangeNow(other, pushed.id, 1);
+
+    // One arrangement left: still sent, at the time it was first arranged.
+    const deleteFirst = await admin.client.rpc(
+      "delete_arrangement_record",
+      toDeleteArrangementRecordRpcArgs({ id: first.id }),
+    );
+    expect(deleteFirst.error).toBeNull();
+    expect(await orderOf(day.id, pushed.id)).toEqual(sent);
+
+    const deleteSecond = await admin.client.rpc(
+      "delete_arrangement_record",
+      toDeleteArrangementRecordRpcArgs({ id: second.id }),
+    );
+    expect(deleteSecond.error).toBeNull();
+    const reopened = await orderOf(day.id, pushed.id);
+    expect(reopened.status).toBe("open");
+    expect(reopened.submittedAt).toBeNull();
+    // Arranging writes no submission: the customer sent nothing.
+    expect(await db.select().from(orderSubmissionLogs).where(eq(orderSubmissionLogs.dailyOrderId, sent.id))).toEqual([]);
+  }, 30000);
+
+  it("a customer who sent their own order keeps it sent, and its time, when arranged to and when that is taken away", async () => {
+    const { day, pickProductId: line, customer } = await setUpDayWithSupplyAndDemand(10, 3);
+    const sentAt = new Date("2026-12-16T05:00:00Z");
+    const order = await orderOf(day.id, customer.id);
+    await db.update(dailyOrders).set({ status: "submitted", submittedAt: sentAt }).where(eq(dailyOrders.id, order.id));
+    await db.insert(orderSubmissionLogs).values({ dailyOrderId: order.id, snapshot: [] });
+
+    const record = await arrangeNow(line, customer.id, 2);
+    expect(await orderOf(day.id, customer.id)).toEqual({ id: order.id, status: "submitted", submittedAt: sentAt });
+
+    const removed = await admin.client.rpc(
+      "delete_arrangement_record",
+      toDeleteArrangementRecordRpcArgs({ id: record.id }),
+    );
+    expect(removed.error).toBeNull();
+    expect(await orderOf(day.id, customer.id)).toEqual({ id: order.id, status: "submitted", submittedAt: sentAt });
+  }, 30000);
+
+  it("the products grid's save marks an arranged customer sent, and its 0 reopens them", async () => {
+    const pushed = await customerWhoOrdersNothing();
+    const { day, pickProductId: line } = await setUpDayWithSupplyAndDemand(10, 3);
+    const set = await saveChanges(day.id, [
+      { dailyPickProductId: line, customerCompanyId: pushed.id, quantityPallets: 2, expected: EMPTY },
+    ]);
+    expect(set.error).toBeNull();
+    expect((await orderOf(day.id, pushed.id)).status).toBe("submitted");
+
+    const [record] = (await recordsOn(line)).filter((row) => row.customer_company_id === pushed.id);
+    const cleared = await saveChanges(day.id, [
+      {
+        dailyPickProductId: line,
+        customerCompanyId: pushed.id,
+        quantityPallets: 0,
+        expected: { recordId: record!.id, quantityPallets: 2 },
+      },
+    ]);
+    expect(cleared.error).toBeNull();
+    expect((await orderOf(day.id, pushed.id)).status).toBe("open");
   }, 30000);
 
   it("save_arrangement_changes saves a new, a changed and a cleared cell in one call, and says how many", async () => {

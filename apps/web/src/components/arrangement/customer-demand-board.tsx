@@ -57,7 +57,6 @@ export interface ArrangeRequest {
 
 const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   open: { label: "פתוחה", tone: "neutral" },
-  submitted: { label: "נשלחה", tone: "accent" },
   closed: { label: "סגורה", tone: "neutral" },
 };
 
@@ -149,6 +148,8 @@ export function CustomerDemandBoard({
   const familyName = selected?.family.familyName ?? "";
   const familyRule = familyName ? `הזמינו זן אחר של ${familyName}` : "הזמינו זן אחר מאותה משפחה";
   const otherRule = familyName ? `לא הזמינו ${familyName}` : "לא הזמינו את המוצר הנבחר";
+  const varietyName = selected?.line.varietyName ?? "";
+  const topRule = varietyName ? `הזמינו ${varietyName}` : "הזמינו את המוצר הנבחר";
 
   const shared = {
     selection,
@@ -171,7 +172,7 @@ export function CustomerDemandBoard({
     // Scrolls on its own beside the growers column, the same way and for the
     // same reason (see GrowerSupplyColumn): title pinned, cards scrolling
     // under it, from `lg` only.
-    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
+    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[max(22rem,calc(100dvh-11rem))] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">לקוחות</h2>
         {/* Counts what is on screen, not what came back from the query — the
@@ -192,6 +193,12 @@ export function CustomerDemandBoard({
           <p className="px-5 py-8 text-center text-sm text-ink-muted">אין ביקוש רשום עדיין.</p>
         ) : (
           <>
+            {/* The top group's heading (client, 2026-12-16): only while a
+                product is selected — with none, this is everyone who ordered
+                anything, and there is no group to name. */}
+            {selection && ordering.length > 0 && (
+              <GroupHeading label={topRule} count={ordering.length} tone="top" />
+            )}
             {ordering.length > 0 ? (
               // Two cards abreast from `xl` only. The reference runs two
               // columns on a wide desktop, but these cards hold a customer's
@@ -218,11 +225,15 @@ export function CustomerDemandBoard({
             )}
 
             {/* The lower groups: the family's middle group under its own
-                rule, then everyone else under theirs. With no middle group
-                the first rule is the bottom one, as before it existed. */}
+                heading, then everyone else under theirs. With no middle group
+                the first heading is the bottom one, as before it existed. */}
             {selection && lowerCount > 0 && (
               <>
-                <DashedRule label={family.length > 0 ? familyRule : otherRule} />
+                {family.length > 0 ? (
+                  <GroupHeading label={familyRule} count={visibleFamily.length} tone="family" />
+                ) : (
+                  <GroupHeading label={otherRule} count={visibleOther.length} tone="other" />
+                )}
 
                 {/* The name search (James, 2026-12-06): right under the first
                     rule, narrowing both groups below it (never the one above),
@@ -244,7 +255,7 @@ export function CustomerDemandBoard({
                   // it changes with every key typed, and a translated page
                   // must get it written in whole.
                   <p className="px-5 py-8 text-center text-sm text-ink-muted">
-                    {allFoundMovedUp ? "כל מי שנמצא הועבר מעל הקו" : `אין תוצאות עבור "${searchText}"`}
+                    {allFoundMovedUp ? "כל מי שנמצא הועבר לראש הרשימה" : `אין תוצאות עבור "${searchText}"`}
                   </p>
                 ) : (
                   <>
@@ -257,7 +268,9 @@ export function CustomerDemandBoard({
                             above already is this one. And only over cards — a
                             search that leaves none here would have it head
                             nothing. */}
-                        {family.length > 0 && <DashedRule label={otherRule} />}
+                        {family.length > 0 && (
+                          <GroupHeading label={otherRule} count={visibleOther.length} tone="other" />
+                        )}
                         <LowerCards customers={visibleOther} shared={shared} />
                       </>
                     )}
@@ -273,25 +286,46 @@ export function CustomerDemandBoard({
 }
 
 /**
- * The reference's dashed rule. Dashed rather than solid on purpose: a solid
- * divider inside a card reads as "two cards", and these are parts of one
- * list whose membership changes every time the selection opposite does.
- * `label` is one string, so a translated page gets it written in whole.
+ * A group's heading on the customer list (client, 2026-12-16: "Separators
+ * need to be clearer"). It replaced a thin dashed rule with small grey text:
+ * a full-width band, the group's name in bold, and how many cards are in it.
+ * A short coloured bar tells the three groups apart at a glance — green for
+ * the customers who ordered this product, orange for those who ordered another
+ * variety of it, grey for the rest.
  *
- * The label carries the family's name, and real ones run to 23 characters
- * ("פלפל אדום / כתום / צהוב"), so on a phone it wraps onto two lines rather
- * than being cut off at the board's edge: it may shrink (`min-w-0`), and each
- * dash keeps a short stub (`min-w-6`) so the line still reads as a rule.
+ * From `lg`, where the list scrolls inside its column, the heading stays
+ * pinned to the column's top while its group scrolls under it; the next
+ * group's heading then slides over it. Not below `lg`: there the page itself
+ * scrolls, and the phone's sticky top bar would cover it.
+ *
+ * The name carries the family's or the variety's name, and real ones run to
+ * 23 characters ("פלפל אדום / כתום / צהוב"), so on a phone it wraps rather
+ * than being cut off. The name and the count are one string each, so a
+ * translated page gets each written in whole.
  */
-function DashedRule({ label }: { label: string }) {
+const HEADING_BAR = {
+  top: "bg-accent",
+  family: "bg-warning",
+  other: "bg-border-strong",
+} as const;
+
+function GroupHeading({
+  label,
+  count,
+  tone,
+}: {
+  label: string;
+  count: number;
+  tone: keyof typeof HEADING_BAR;
+}) {
   return (
-    <div className="flex items-center gap-3 px-5 py-1">
-      <span aria-hidden className="h-0 min-w-6 flex-1 border-t-2 border-dashed border-border-strong" />
-      <span className="min-w-0 text-center text-xs font-semibold tracking-[0.08em] text-balance text-ink-subtle">
-        {label}
+    <h3 className="z-10 flex items-center gap-2.5 border-y border-border bg-surface-muted px-5 py-2 lg:sticky lg:top-0">
+      <span aria-hidden="true" className={`h-4 w-1 shrink-0 rounded-full ${HEADING_BAR[tone]}`}></span>
+      <span className="min-w-0 flex-1 text-sm font-bold text-balance text-ink">{label}</span>
+      <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-muted ring-1 ring-inset ring-border">
+        {count}
       </span>
-      <span aria-hidden className="h-0 min-w-6 flex-1 border-t-2 border-dashed border-border-strong" />
-    </div>
+    </h3>
   );
 }
 
@@ -370,7 +404,13 @@ function CustomerCard({
       return next;
     });
 
-  const status = ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" };
+  // No chip for a sent order (James, 2026-12-16): on this board that is the
+  // normal state, so "נשלחה" on almost every card said nothing. An open or
+  // closed order still gets its chip — that one is worth noticing.
+  const status =
+    customer.status === "submitted"
+      ? null
+      : (ORDER_STATUS[customer.status] ?? { label: customer.status, tone: "neutral" });
   const outstanding = roundPallets(customer.ordered - customer.allocated);
   const inOrderingSection = section === "ordering";
 
@@ -452,7 +492,7 @@ function CustomerCard({
             {outstanding > 0 && (
               <StatusPill tone="warning">חסר {formatPallets(outstanding)}</StatusPill>
             )}
-            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            {status && <StatusPill tone={status.tone}>{status.label}</StatusPill>}
           </div>
         </div>
 
@@ -616,12 +656,10 @@ function OrderLineRow({
       )}
       <span className="font-semibold text-ink">{formatPallets(line.ordered)}</span>
       <span aria-hidden className="whitespace-pre">   </span>
-      {/* Green only once this line is fully covered — the one status worth a
-          distinct color. Short of that, arranged and not-yet-arranged both
-          read as the same dark orange: still needs attention, whether that's
-          "partially done" or "not started" is a distinction this readout no
-          longer draws. */}
-      <span className={`font-semibold ${covered ? "text-accent" : "text-warning"}`}>
+      {/* Always orange, fully arranged or not (James, 2026-12-16): the
+          number is what was arranged, set apart from the order beside it —
+          the green it used to turn on a covered line read as a status. */}
+      <span className="font-semibold text-warning">
         {formatPallets(line.allocated)}
       </span>
     </span>

@@ -26,9 +26,10 @@ import { GrowerFinder } from "./grower-finder";
 // different lots with two different remaining balances.
 //
 // Collapsed by default, because the column's first job is the roll-call —
-// who is coming, when, and is anything of theirs still unallocated. Ordered
-// by name (see buildBoard), so a grower is quick to find, and the חיפוש מגדל…
-// dropdown at the top jumps straight to one.
+// who is coming, when, and is anything of theirs still unallocated. Those who
+// sent their pick come first, then the rest, each by name (see buildBoard),
+// so a grower is quick to find, and the חיפוש מגדל… dropdown at the top jumps
+// straight to one.
 
 export function GrowerSupplyColumn({
   growers,
@@ -128,13 +129,15 @@ export function GrowerSupplyColumn({
 
   return (
     // Side by side (from `lg`, arrangement.tsx's grid), this column scrolls on
-    // its own: capped at 70% of the screen's height like the list screens,
-    // with the title and filter pinned and only the list below them
+    // its own: capped at the room left under the screen's title and product
+    // strip (about 11rem; client, 2026-12-16 — it was 70% of the screen,
+    // which left a band unused under both columns), never below 22rem on a
+    // short window, with the title and filter pinned and only the list below them
     // scrolling, so the wheel moves the column under the mouse rather than
     // the whole page. Stacked on smaller screens, the page scrolls as before.
     // `min-h-0` is what lets the list shrink to fit under the cap (a flex
     // item will not go below its content's height without it).
-    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[70dvh] lg:flex-col">
+    <section className="animate-rise-in overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-inset ring-border/70 lg:flex lg:max-h-[max(22rem,calc(100dvh-11rem))] lg:flex-col">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-ink">מגדלים</h2>
         {/* "X מתוך Y" while the product filter narrows the list. One string
@@ -206,6 +209,25 @@ export function GrowerSupplyColumn({
   );
 }
 
+type RowTone = "sent" | "stock" | "none";
+
+// Where a grower stands today, for their row colour: sent their pick, has
+// stock (picked or carried in) but hasn't sent it, or neither — a grower
+// listed only for pallets already arranged from them.
+function rowTone(grower: GrowerSupply): RowTone {
+  if (grower.submitted) return "sent";
+  return grower.picked + grower.leftover > 0 ? "stock" : "none";
+}
+
+// The tinted rows go a shade lighter under the pointer; a white row greys.
+// The two colours are tokens of their own (globals.css), strong enough to
+// tell apart at a glance in both themes.
+const ROW_TONE: Record<RowTone, string> = {
+  sent: "bg-grower-sent hover:bg-grower-sent/80",
+  stock: "bg-grower-stock hover:bg-grower-stock/80",
+  none: "hover:bg-surface-muted",
+};
+
 function GrowerRow({
   grower,
   index,
@@ -234,6 +256,7 @@ function GrowerRow({
   // leftover counts as real supply the same as a fresh pick (see board-data.ts).
   const free = roundPallets(grower.picked + grower.leftover - grower.allocated);
   const holdsSelection = selection?.growerId === grower.growerId;
+  const tone = rowTone(grower);
   // Only the lines with supply are listed (see hasSupply): every in-season
   // product has a blank line from the moment the day starts, and a card of
   // 0 / 0 rows hides the one or two the distributor came for. Keyed on
@@ -251,10 +274,14 @@ function GrowerRow({
       // Capped at 8 rows' worth of delay — see globals.css.
       style={{ "--stagger-index": Math.min(index, 8) } as React.CSSProperties}
     >
+      {/* Coloured by where the grower stands today (client, 2026-12-16):
+          green once they sent their pick, orange while they have stock but
+          haven't sent it, white with neither. The colour stays put while the
+          card is open — an open card used to turn its row green, which would
+          now read as "sent"; the turned, green chevron shows it is open. */}
       <div
-        className={`flex items-center gap-1 transition-colors duration-200 ${
-          expanded ? "bg-accent-soft/40" : "hover:bg-surface-muted"
-        }`}
+        data-tone={tone}
+        className={`flex items-center gap-1 transition-colors duration-200 ${ROW_TONE[tone]}`}
       >
         {/* Its focus ring is drawn inside it (`-outline-offset-2`): the
             חיפוש מגדל… dropdown puts the focus here with the row at the very
@@ -298,7 +325,9 @@ function GrowerRow({
                 so React can always add or remove it, and a <span> holding a
                 single string gets its new text written in whole, so a
                 translated page still shows the new numbers. */}
-            <span className="mt-0.5 block text-xs text-ink-subtle">
+            {/* ink-muted, not ink-subtle: the lighter grey fell just under
+                4.5:1 on the row colours. */}
+            <span className="mt-0.5 block text-xs text-ink-muted">
               <span>{`${formatPallets(grower.picked)} נקטף`}</span>
               {grower.leftover > 0 && <span>{` + ${formatPallets(grower.leftover)} עודף`}</span>}
               {free > 0 && <span>{` · ${formatPallets(free)} פנוי`}</span>}

@@ -9,7 +9,8 @@ type FinderGrower = Pick<GrowerSupply, "growerId" | "growerName" | "pickupTime">
 /**
  * The growers the list offers for what is typed: every one whose name contains
  * it (growerMatchesSearch, the rule of every name search on this screen), in
- * the order given, which is the column's own A–Z. Nothing until something is
+ * the order given, which is the column's own: those who sent their pick
+ * first, then the rest, each A–Z (buildBoard). Nothing until something is
  * typed, so the list only drops down once there is a name to look for.
  */
 export function growerSuggestions<T extends Pick<GrowerSupply, "growerName">>(

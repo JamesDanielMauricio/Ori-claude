@@ -38,6 +38,15 @@ export interface RecordTableColumn<T> {
   // EDIT_COLUMN_MIN_WIDTH; a column whose control needs more room (two price
   // boxes side by side) passes its own.
   editMinWidth?: string;
+  // A fixed width (a Tailwind width class on its header cell) for a column
+  // whose values are short — a number, a yes/no — but whose label is long:
+  // the label wraps onto a second line instead of widening the column for
+  // nothing. Takes the place of editMinWidth, so it must leave room for the
+  // column's edit control too. A width on a cell is both the column's least
+  // and its most here: the table is `min-w-max`, which otherwise sizes every
+  // column to its one-line label; and when the table is stretched to fill a
+  // wide screen, the spare room goes to the columns without one.
+  width?: string;
   // Locks the column on in the column picker (shown there checked and
   // disabled). For a column holding controls the table can't do without —
   // on a grouped table, whichever column the caller puts each group's expand
@@ -343,7 +352,15 @@ export function RecordTable<T>({
   useEffect(() => {
     if (!editingId) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !savingEdit) onCancelEdit();
+      if (event.key !== "Escape" || savingEdit) return;
+      // An Escape while a dialog is open belongs to that dialog: it closes
+      // the dialog, and that is all. Without this check the key also reached
+      // here and threw away the row's unsaved edit — on the Growers screen,
+      // dismissing the out-of-season stock warning that a different row's
+      // save had opened ended this row's edit. (The keydown runs before the
+      // dialog closes, so it is still `open` here.)
+      if (document.querySelector("dialog[open]")) return;
+      onCancelEdit();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -670,7 +687,8 @@ export function RecordTable<T>({
                 <TableHead
                   key={column.key}
                   className={`align-top ${
-                    column.renderEdit ? (column.editMinWidth ?? EDIT_COLUMN_MIN_WIDTH) : ""
+                    column.width ??
+                    (column.renderEdit ? (column.editMinWidth ?? EDIT_COLUMN_MIN_WIDTH) : "")
                   }`}
                 >
                   <span className="block">{column.label}</span>

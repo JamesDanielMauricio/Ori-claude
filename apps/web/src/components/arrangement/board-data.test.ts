@@ -395,20 +395,62 @@ describe("a board product's overbooking allowance", () => {
 // pickup time. Each case gives the growers pickup times that run against
 // their names, so a time order and a name order can't pass for each other.
 describe("growers column order", () => {
-  const order = (rows: Array<{ id: string; name: string; time: string | null }>) =>
+  type Row = {
+    id: string;
+    name: string;
+    time: string | null;
+    status?: string;
+    submittedAt?: string | null;
+  };
+  const board = (rows: Row[]) =>
     buildBoard({
       picks: rows.map((row) => ({
         id: `pick-${row.id}`,
         grower_company_id: row.id,
-        status: "submitted",
+        status: row.status ?? "submitted",
+        submitted_at: row.submittedAt ?? (row.status === undefined ? "2026-12-16T05:00:00Z" : null),
         pickup_time: row.time,
         daily_pick_products: [pickLine(`line-${row.id}`, `pick-${row.id}`, lemon100, 1, 0)],
       })),
       orders: [],
       records: [],
       companies: rows.map((row) => ({ id: row.id, name: row.name, default_pickup_time: null })),
-    }).growers.map((g) => `${g.growerName}|${g.growerId}`);
+    }).growers;
+  const order = (rows: Row[]) => board(rows).map((g) => `${g.growerName}|${g.growerId}`);
 
+  // Client, 2026-12-16: "who has submitted then the rest", each part by name.
+  it("lists the growers who sent their pick first, then the rest, each part alphabetically", () => {
+    expect(
+      order([
+        { id: "g-1", name: "תמר", time: null, status: "draft" },
+        { id: "g-2", name: "אבי", time: null, status: "draft" },
+        { id: "g-3", name: "גולדי", time: null, status: "submitted", submittedAt: "2026-12-16T05:00:00Z" },
+        { id: "g-4", name: "שמש", time: null, status: "submitted", submittedAt: "2026-12-16T04:00:00Z" },
+      ]),
+    ).toEqual(["גולדי|g-3", "שמש|g-4", "אבי|g-2", "תמר|g-1"]);
+  });
+
+  // The truck closes a pick without touching submitted_at, and reopening it
+  // goes back to Submitted exactly when there is one (migration 0062) — so a
+  // closed pick counts as sent when it has a submitted_at, and not otherwise.
+  it("counts a truck-closed pick as sent only when it was sent before", () => {
+    const growers = board([
+      { id: "g-1", name: "אבי", time: null, status: "closed", submittedAt: null },
+      { id: "g-2", name: "תמר", time: null, status: "closed", submittedAt: "2026-12-16T05:00:00Z" },
+    ]);
+    expect(growers.map((g) => `${g.growerName}|${g.submitted}`)).toEqual(["תמר|true", "אבי|false"]);
+  });
+
+  it("marks a draft pick as not sent and a submitted one as sent", () => {
+    const growers = board([
+      { id: "g-1", name: "אבי", time: null, status: "draft" },
+      { id: "g-2", name: "תמר", time: null, status: "submitted", submittedAt: "2026-12-16T05:00:00Z" },
+    ]);
+    expect(growers.map((g) => `${g.growerName}|${g.submitted}`)).toEqual(["תמר|true", "אבי|false"]);
+  });
+
+  // All sent (the helper's default), so these two are about the name order
+  // within one part.
   it("lists growers alphabetically, whatever their pickup time", () => {
     expect(
       order([

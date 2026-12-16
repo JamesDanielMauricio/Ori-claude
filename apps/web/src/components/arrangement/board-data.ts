@@ -260,6 +260,15 @@ export interface GrowerSupply {
   pickId: string;
   status: string;
   /**
+   * True when the grower (or the office on their behalf) has sent today's
+   * pick: status 'submitted', or 'closed' by the truck after being sent. The
+   * truck leaves submitted_at alone and reopening goes back to Submitted
+   * exactly when there is one (migration 0062), so a closed pick with a
+   * submitted_at was a sent one. Puts the grower in the column's top part and
+   * colours their row green (client, 2026-12-16).
+   */
+  submitted: boolean;
+  /**
    * The grower's collection time for the day: the pick's own snapshot
    * (`daily_picks.pickup_time`) once one exists, else the company's live
    * default while the pick is still in draft. Null when neither exists, in
@@ -548,6 +557,8 @@ export function buildBoard({
         growerName: nameOf(pick.grower_company_id),
         pickId: pick.id,
         status: pick.status,
+        submitted:
+          pick.status === "submitted" || (pick.status === "closed" && pick.submitted_at != null),
         // The same rule the grower's own picking screen shows (lib/pickup-time).
         pickupTime: effectivePickupTime(
           pick.pickup_time,
@@ -570,13 +581,15 @@ export function buildBoard({
     // Shop screen's subject; a grower with nothing yet is entered through
     // בשם מגדל.
     .filter((grower) => grower.families.some((family) => family.lines.some(hasSupply)))
-    // By name, in Hebrew order (James, 2026-12-06), so a grower is found
-    // where the eye looks for them — the same order as בשם מגדל and סידור
-    // לפי מוצרים. It used to be collection time; each row still shows its
-    // pickup time. Two growers with the same name keep a fixed order (by
-    // id), so they don't swap places when the board refreshes.
+    // The growers who sent their pick first, then the rest (client,
+    // 2026-12-16); within each part by name, in Hebrew order (James,
+    // 2026-12-06), so a grower is found where the eye looks for them. It used
+    // to be collection time; each row still shows its pickup time. Two
+    // growers with the same name keep a fixed order (by id), so they don't
+    // swap places when the board refreshes.
     .sort(
       (a, b) =>
+        Number(b.submitted) - Number(a.submitted) ||
         a.growerName.localeCompare(b.growerName, "he") ||
         (a.growerId < b.growerId ? -1 : a.growerId > b.growerId ? 1 : 0),
     );
