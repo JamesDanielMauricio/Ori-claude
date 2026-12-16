@@ -387,8 +387,13 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
             aria-label={`כמות ${variety.packType ? PACK_TYPE_LABEL[variety.packType] : "משטחים"} — ${variety.varietyName}`}
             aria-describedby={limit === undefined ? undefined : limitId}
             aria-invalid={overLimit || undefined}
-            className={`${inputClassName} h-11 ps-3 font-semibold @2xl:w-32 ${
-              variety.packType ? "w-24 pe-12 @2xl:pe-14" : "w-18 pe-3 @2xs:w-24"
+            // Room for the pack type kept on the LEFT, named by side and not
+            // as `pe-`: a number box reads left to right (globals.css), so
+            // its inline end is the right — the room went there, the label
+            // sat on the left, and the typed number landed on top of it
+            // ("מ2שטחים", seen 2026-12-16).
+            className={`${inputClassName} h-11 font-semibold @2xl:w-32 ${
+              variety.packType ? "w-24 pl-12 pr-3 @2xl:pl-14" : "w-18 px-3 @2xs:w-24"
             } ${overLimit ? "ring-danger focus:ring-danger" : ""}`}
             value={variety.pallets}
             onWheel={blockWheel}
@@ -397,7 +402,8 @@ const OrderVarietyItem = memo(function OrderVarietyItem({
             }
           />
           {variety.packType && (
-            <span className="pointer-events-none absolute inset-y-0 end-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
+            // On the left, the side the box keeps room on (see above).
+            <span className="pointer-events-none absolute inset-y-0 left-3 my-auto flex items-center text-xs font-medium text-ink-subtle">
               {PACK_TYPE_LABEL[variety.packType]}
             </span>
           )}
