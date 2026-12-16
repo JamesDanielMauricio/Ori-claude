@@ -54,9 +54,6 @@ describe("the products table's קוד מוצר column", () => {
   const columns = buildVarietyColumns({
     form: blankForm("F"),
     setForm: () => undefined,
-    familyById: new Map(),
-    familiesQuery: {} as VarietyColumnsContext["familiesQuery"],
-    openFamily: () => undefined,
     photo: {} as VarietyColumnsContext["photo"],
     saving: false,
   });

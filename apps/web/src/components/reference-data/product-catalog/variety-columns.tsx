@@ -1,5 +1,4 @@
 import { formatPriceByType, parsePriceType, PRICE_TYPE_LABELS } from "@ori/shared/price-type";
-import type { UseQueryResult } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
 
 import { checkboxClassName, inputClassName } from "@/components/reference-data/form-field";
@@ -9,13 +8,12 @@ import { Select } from "@/components/ui/select";
 import { blockWheel } from "@/lib/integer-input";
 import { PRICE_TYPE_OPTIONS } from "@/lib/price-types";
 import { formatPallets } from "@/components/arrangement/board-data";
-import type { ProductFamily, ProductVariety } from "@/lib/queries/reference-data";
+import type { ProductVariety } from "@/lib/queries/reference-data";
 
 import {
   CREATED_AT_FORMAT,
   NAME_GUTTER,
   NEW_ROW_ID,
-  PACK_TYPE_LABEL,
   orDash,
   type FormState,
 } from "./catalog-form";
@@ -26,9 +24,6 @@ import { VarietyPhotoButton } from "./variety-photo-button";
 export interface VarietyColumnsContext {
   form: FormState;
   setForm: Dispatch<SetStateAction<FormState>>;
-  familyById: ReadonlyMap<string, ProductFamily>;
-  familiesQuery: UseQueryResult<ProductFamily[]>;
-  openFamily: (familyId: string) => void;
   // The variety picture being edited (migration 0094) — see useVarietyPhoto.
   photo: ReturnType<typeof useVarietyPhoto>;
   // While a save is in flight the picture control is disabled.
@@ -107,9 +102,6 @@ function PriceEdit({
 export function buildVarietyColumns({
   form,
   setForm,
-  familyById,
-  familiesQuery,
-  openFamily,
   photo,
   saving,
   stockByVariety,
@@ -182,78 +174,11 @@ export function buildVarietyColumns({
           },
         ]
       : []),
-    {
-      key: "family",
-      label: "משפחה",
-      groupLabel: "קטגוריה",
-      // Redundant with the header row this variety already sits under while
-      // it's only being read — but it stays, because MOVING a variety to a
-      // different family is a real edit and this dropdown is the only place
-      // it can be made. Changing it moves the row under the family it names
-      // straight away (see `getGroupId` below — an editing row is grouped by
-      // the family it is about to be SAVED to, not the one it came from),
-      // which is why the target family is opened here too: otherwise the row
-      // would drop into a collapsed group and vanish mid-edit.
-      // Drawn in the muted ink rather than the body ink: in a grouped table
-      // every row of a section repeats that section's own name, which makes
-      // this the most-repeated text on the screen and, at full strength, the
-      // thing the eye keeps landing on instead of the fields that actually
-      // differ from row to row. It stays visible — a row can be searched into
-      // view away from its family, and an orphan row has no header above it
-      // at all — just quieter.
-      render: (row) => (
-        <span className="text-ink-muted">{orDash(familyById.get(row.family_id)?.name)}</span>
-      ),
-      renderEdit: () => (
-        <Select
-          aria-label="משפחה"
-          className={EDIT_WIDTH}
-          value={form.familyId}
-          onChange={(next) => {
-            openFamily(next);
-            setForm((current) => ({ ...current, familyId: next }));
-          }}
-          options={
-            familiesQuery.data?.map((family) => ({ value: family.id, label: family.name })) ?? []
-          }
-        />
-      ),
-    },
-    {
-      key: "sizes",
-      label: "גודל",
-      groupLabel: "מספר זנים",
-      render: (row) => orDash(row.sizes),
-      renderEdit: () => (
-        <input
-          aria-label="גדלים"
-          className={`${inputClassName} ${EDIT_WIDTH}`}
-          value={form.sizes}
-          onChange={(event) => setForm((current) => ({ ...current, sizes: event.target.value }))}
-        />
-      ),
-    },
-    {
-      key: "packType",
-      label: "סוג אריזה",
-      // "משטחים" whole, with the ✓ its list row adds when chosen — at the
-      // 7.5rem default it read "מש…".
-      editMinWidth: "min-w-[9rem]",
-      render: (row) => orDash(row.pack_type ? PACK_TYPE_LABEL[row.pack_type] : null),
-      renderEdit: () => (
-        <Select
-          aria-label="סוג אריזה"
-          className={EDIT_WIDTH}
-          value={form.packType}
-          onChange={(next) => setForm((current) => ({ ...current, packType: next }))}
-          options={[
-            { value: "", label: "—" },
-            { value: "pallets", label: "משטחים" },
-            { value: "crates", label: "ארגזים" },
-          ]}
-        />
-      ),
-    },
+    // No משפחה, גודל or סוג אריזה columns (client, 2026-12-16, removed
+    // outright — his choice over hiding them by default). A variety keeps the
+    // values it has: the form still carries them and every save sends them
+    // back unchanged (catalog-form.tsx). A new variety takes its family from
+    // the group its "זן חדש" row was opened in, and has no size or pack type.
     // Price type, then the price it shows (migration 0100): Bubble's Price
     // Types. מספר shows the price, טווח the range from–to, a תקליט type its
     // own name — which is why a תקליט row reads the same in both columns.

@@ -123,9 +123,9 @@ export function blankForm(defaultFamilyId: string): FormState {
 
 // `familyId` is the one field the draft row carries for real: the table
 // buckets rows into family groups by it, so a draft that held "" would sit
-// in no family at all and render outside every group. Threading the form's
-// current selection through means changing the משפחה dropdown mid-draft
-// visibly moves the half-filled row into the family it will be saved to.
+// in no family at all and render outside every group. It is the family whose
+// "זן חדש" row was used: the table has no משפחה column since 2026-12-16, so
+// a variety stays in the family it was created in.
 export function blankRow(familyId: string): ProductVariety {
   return {
     id: NEW_ROW_ID,
