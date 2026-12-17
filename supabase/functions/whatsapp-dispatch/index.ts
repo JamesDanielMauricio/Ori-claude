@@ -23,11 +23,18 @@
 // verification call may send {"forceEnv": "live"} — accepted only with the
 // service-role key.
 //
-// Who calls it: the safety-net schedule every 10 minutes (pg_cron + pg_net,
-// migration 0047, with the service-role key from Vault), and the office's
-// instant nudge after a reminder bell (apps/web/src/lib/
-// nudge-whatsapp-dispatch.ts, a signed-in backoffice session). Nobody else —
-// see authorizeCaller in handler.ts.
+// Who calls it: the schedule every 2 minutes, which also picks up retries
+// once their wait is over (pg_cron + pg_net, migrations 0047/0106/0124, with
+// the service-role key from Vault); the database right after a message is
+// queued (0079, the same call); and the office's instant nudge after a
+// reminder bell or "send again" (apps/web/src/lib/nudge-whatsapp-dispatch.ts,
+// a signed-in backoffice session). Nobody else — see authorizeCaller in
+// handler.ts.
+//
+// Staging tests only: WHATSAPP_FAKE_PROVIDER=on (and optionally
+// WHATSAPP_FAKE_FAIL_TARGETS) on a project that is not live works the real
+// recipients but sends nothing — see fakeProviderFor in handler.ts. Ignored
+// on live.
 //
 // Deploy (by hand, AFTER migration 0078 has run):
 //   npx supabase functions deploy whatsapp-dispatch --project-ref <ref> --use-api

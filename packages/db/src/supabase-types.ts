@@ -1192,6 +1192,8 @@ export type Database = {
           retry_requested_at: string | null;
           delivered_count: number;
           status: "sent" | "skipped" | "failed" | "expired" | "sending" | "retrying" | "waiting";
+          // 0124: outbox_max_attempts(), the most tries a message gets.
+          max_attempts: number;
         };
         Relationships: [];
       };
@@ -1208,7 +1210,7 @@ export type Database = {
         Args: {
           p_outbox_id: string;
           p_worker: string;
-          p_outcome: "sent" | "failed" | "released" | "skipped";
+          p_outcome: "sent" | "failed" | "no_recipient" | "released" | "skipped";
           p_detail?: string | null;
         };
         Returns: Database["public"]["Tables"]["notification_outbox"]["Row"];

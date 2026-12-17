@@ -5,7 +5,48 @@ A running log of non-obvious decisions made about `packages/db`'s schema — the
 
 ---
 
-## 2026-12-10 (latest) — Picks in tenths of a pallet (`0117`, decision D18)
+## 2026-12-17 (latest) — WhatsApp: three tries, a final failure the office is told about, a 2-minute schedule (`0124`)
+
+**Context.** Dev brief "WhatsApp retries and failure alerts" (2026-12-17). A failed message was
+tried five times over about 1¾ hours (waits of 2/10/30/60 minutes, `0078`), and nobody was told
+when it finally failed unless they opened "הודעות WhatsApp". A message with nobody to send to — no
+WhatsApp group and nobody with a usable phone number, as its type routes (`0107`) — was closed as
+**sent** without a word. The schedule ran every 10 minutes.
+
+**What changed.** Three tries: a failed try waits 2 minutes, the second 4, the third is a **final
+failure**. A message with nobody to send to is a final failure at once, with the reason in
+`last_error` (`outbox_no_recipient_reason`, one Hebrew sentence per routing case); the dispatcher
+settles it as the new outcome `no_recipient`. The schedule runs every 2 minutes; new messages still
+go out right away (`0079`). `notification_deliveries` gains `max_attempts`. A row trigger on the
+queue sends 0060's live-update message when a message becomes a final failure, is sent again, or
+goes out after being sent again — at no other write, so the dispatcher's every-run writes still
+refresh nobody. The backoffice sidebar shows a red count of final failures (last 7 days) linking to
+the WhatsApp log, which now lists final failures (with the reason and "שלח שוב"), then pending,
+then sent. "Send again" is unchanged in the database: three fresh tries, due now, `sent_targets`
+kept.
+
+**Choices.** No new columns: a final failure is `attempt_count >= outbox_max_attempts()` (3), the
+field `0048` already used to close a row for good, and a no-recipient row goes straight to 3.
+Waits count from when the run took the row (`claimed_at`), and a run claims a retry up to 15
+seconds early, so a retry lands on the schedule tick it is due at rather than one tick later; 15
+seconds is also short enough that a run (100-second budget) can never take back a row it failed
+itself. "Not sent within 12 hours" (`expired`, `0078`) also counts as a final failure on the
+screen and in the sidebar: nothing sends it on its own either. Unsent rows that already used 3 or 4
+of the old five tries read as final failures from `0124` on.
+
+**Staging aid.** `WHATSAPP_FAKE_PROVIDER=on` on a project that is not live makes the dispatcher work
+the real recipients but send nothing; targets listed in `WHATSAPP_FAKE_FAIL_TARGETS` fail as
+temporary errors. Ignored on live and under `forceEnv=live`.
+
+**How it was checked.** PGlite (PostgreSQL in WASM) with the real `0060`/`0078`/`0107` functions
+and stubs for Supabase's schemas: the waits, the final failure, the slack, every no-recipient reason,
+send again, the trigger firing on exactly the three changes, the schedule and its Vault guard, and
+a second run of `0124` (37 checks). The dispatcher's Deno tests (26, incl. 6 new). CI runs the
+domain database tests and the dispatcher against the real stack.
+
+---
+
+## 2026-12-10 — Picks in tenths of a pallet (`0117`, decision D18)
 
 James, 2026-12-10: "growers should be able to pick half pallets. so decimal should be allowed". This
 settles D18: a pick takes one decimal place, like an order or an arrangement (`0085`).

@@ -15,7 +15,7 @@ import {
 } from "@ori/domain/auth/testing";
 import { createTestTradingDay, deleteTestTradingDay } from "@ori/domain/lifecycle-engine/testing";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { drainNotificationOutbox } from "./drain";
@@ -25,7 +25,10 @@ import { createTestOutboxRow, FakeNotificationChannel } from "./test-helpers";
 // the WhatsApp queue is worked. Claims stop two runs sending the same
 // message; a failed try waits before the next; a WhatsApp-wide problem costs
 // no try; nothing older than 12 hours goes out on its own; staff can "send
-// again"; and only the dispatcher and backoffice can touch any of it. Rows are
+// again"; and only the dispatcher and backoffice can touch any of it.
+// Migration 0124: three tries 2 and 4 minutes apart, then a final failure; a
+// message with nobody to send to is a final failure at once, with the
+// reason; and open screens hear about failures. Rows are
 // read back over the trusted connection (`db`, which no security rule
 // filters), and time is moved by editing timestamps there.
 //
@@ -126,7 +129,7 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     expect(error).toBeNull();
     return (data ?? []).map((row) => row.id);
   };
-  const settle = (id: string, worker: string, outcome: "sent" | "failed" | "released" | "skipped", detail: string | null = null) =>
+  const settle = (id: string, worker: string, outcome: "sent" | "failed" | "no_recipient" | "released" | "skipped", detail: string | null = null) =>
     service.rpc("settle_outbox_row", { p_outbox_id: id, p_worker: worker, p_outcome: outcome, p_detail: detail });
   // Hands back everything a test's claims swept up, so the next claim starts clean.
   async function releaseAll(worker: string) {
@@ -193,29 +196,190 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     await releaseAll(rescuer);
   }, 30000);
 
-  it("a failed try waits 2, 10, 30 and 60 minutes, so quick nudges cannot use up the tries; the fifth failure is final", async () => {
+  it("a failed try waits 2, then 4 minutes from when its run took it, so quick nudges cannot use up the tries; the third failure is final (0124)", async () => {
     const [row] = await queue(1);
-    const waits: number[] = [];
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    const waits: Array<number | null> = [];
+    for (let attempt = 1; attempt <= 3; attempt++) {
       await db.update(notificationOutbox).set({ nextAttemptAt: null }).where(eq(notificationOutbox.id, row!.id));
       const worker = randomUUID();
       expect(await claim(worker)).toContain(row!.id);
+      const claimedAt = (await read(row!.id)).claimedAt!;
       const failed = await settle(row!.id, worker, "failed", "Green API responded 500");
       expect(failed.error).toBeNull();
       await releaseAll(worker);
-      waits.push(Math.round((Date.parse(failed.data!.next_attempt_at!) - Date.now()) / 60_000));
-      if (attempt < 5) {
+      const next = failed.data!.next_attempt_at;
+      // In seconds from the claim, rounded: the database keeps microseconds.
+      waits.push(next === null ? null : Math.round((Date.parse(next) - claimedAt.getTime()) / 1000));
+      if (attempt < 3) {
+        expect(await statusOf(row!.id)).toBe("retrying");
         // A nudge right now finds nothing to do for this row.
         const nudge = randomUUID();
         expect(await claim(nudge)).not.toContain(row!.id);
         await releaseAll(nudge);
       }
     }
-    expect(waits.slice(0, 4)).toEqual([2, 10, 30, 60]);
+    expect(waits).toEqual([120, 240, null]);
     expect(await statusOf(row!.id)).toBe("failed");
-    await db.update(notificationOutbox).set({ nextAttemptAt: null }).where(eq(notificationOutbox.id, row!.id));
     expect(await claim(randomUUID())).not.toContain(row!.id);
+    const view = await admin.from("notification_deliveries").select("attempt_count, max_attempts").eq("id", row!.id).single();
+    expect(view.data).toEqual({ attempt_count: 3, max_attempts: 3 });
   }, 60000);
+
+  it("a retry due within 15 seconds goes with the run at hand (the 2-minute schedule's slack); one due later waits", async () => {
+    const [soon, later] = await queue(2);
+    await db.update(notificationOutbox).set({ attemptCount: 1, nextAttemptAt: new Date(Date.now() + 5_000) }).where(eq(notificationOutbox.id, soon!.id));
+    await db.update(notificationOutbox).set({ attemptCount: 1, nextAttemptAt: new Date(Date.now() + 40_000) }).where(eq(notificationOutbox.id, later!.id));
+    const worker = randomUUID();
+    const claimed = await claim(worker);
+    expect(claimed).toContain(soon!.id);
+    expect(claimed).not.toContain(later!.id);
+    await releaseAll(worker);
+  }, 30000);
+
+  it("an unsent message that already used 3 or 4 of the old five tries is a final failure", async () => {
+    const [three, four] = await queue(2);
+    for (const [row, tries] of [[three, 3], [four, 4]] as const) {
+      await db.update(notificationOutbox).set({ attemptCount: tries, nextAttemptAt: new Date(Date.now() - 60_000) }).where(eq(notificationOutbox.id, row!.id));
+      expect(await statusOf(row!.id)).toBe("failed");
+    }
+    const claimed = await claim(randomUUID());
+    expect(claimed).not.toContain(three!.id);
+    expect(claimed).not.toContain(four!.id);
+  }, 30000);
+
+  // A company with no WhatsApp group and nobody on file (or nobody usable),
+  // and one message queued for it.
+  async function queueForNobody(templateKey: string, options: { recipientUserIds?: string[] } = {}) {
+    const company = await createTestCompany(`חברה בלי נמען ${randomUUID()}`, "customer");
+    const row = await createTestOutboxRow({
+      tradingDayId: dayId,
+      recipientType: "customer",
+      recipientCompanyId: company.id,
+      templateKey,
+      payload: { tradeDate: "2026-12-17", lines: [] },
+      ...(options.recipientUserIds ? { recipientUserIds: options.recipientUserIds } : {}),
+    });
+    cleanupFns.push(async () => {
+      await db.delete(notificationOutbox).where(eq(notificationOutbox.id, row.id));
+      await deleteTestCompany(company.id);
+    });
+    return { id: row.id, companyId: company.id };
+  }
+
+  it("a message with nobody to send to is a final failure at once, with the reason; once the contact is fixed, 'send again' sends it", async () => {
+    const nobody = await queueForNobody("order_reminder");
+    await db.update(notificationSettings).set({ whatsappEnabled: true }).where(eq(notificationSettings.id, true));
+    const first = await drainNotificationOutbox({ client: service, channel: new FakeNotificationChannel() });
+    expect(first.rows.find((row) => row.outboxId === nobody.id)?.status).toBe("no_recipient");
+    const after = await read(nobody.id);
+    expect(after).toMatchObject({ attemptCount: 3, sentAt: null, nextAttemptAt: null, claimedAt: null });
+    expect(after.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, ולאף משתמש שלה אין מספר טלפון תקין.");
+    expect(await statusOf(nobody.id)).toBe("failed");
+    expect(await claim(randomUUID())).not.toContain(nobody.id);
+
+    // The office adds the company's WhatsApp group, then presses "send again".
+    const group = `grp-${randomUUID()}`;
+    await db.update(companies).set({ whatsappGroupId: group }).where(eq(companies.id, nobody.companyId));
+    expect((await admin.rpc("retry_outbox_row", { p_outbox_id: nobody.id })).error).toBeNull();
+    const channel = new FakeNotificationChannel();
+    const second = await drainNotificationOutbox({ client: service, channel });
+    expect(second.rows.find((row) => row.outboxId === nobody.id)?.status).toBe("sent");
+    expect(channel.sent.filter((message) => message.to === group)).toHaveLength(1);
+    expect(await statusOf(nobody.id)).toBe("sent");
+  }, 60000);
+
+  it("the no-recipient reason follows the message's routing (0107), and only the run holding the claim can record it", async () => {
+    const groupOnly = await queueForNobody("pick_updated");
+    const peopleOnly = await queueForNobody("shop_open");
+    await db.update(companies).set({ whatsappGroupId: `grp-${randomUUID()}` }).where(eq(companies.id, peopleOnly.companyId));
+    const listedUser = await createTestProfile({ companyId: peopleOnly.companyId, role: "customer" });
+    // Cleanup runs last-in, first-out: the user goes before its company.
+    cleanupFns.push(() => deleteTestUser(listedUser.userId));
+    const listed = await queueForNobody("order_reminder", { recipientUserIds: [listedUser.userId] });
+    const overridden = await queueForNobody("order_reminder");
+
+    const intruder = await settle(groupOnly.id, randomUUID(), "no_recipient");
+    expect(intruder.data?.id ?? null).toBeNull();
+    expect((await read(groupOnly.id)).attemptCount).toBe(0);
+
+    const worker = randomUUID();
+    expect(await claim(worker)).toEqual(expect.arrayContaining([groupOnly.id, peopleOnly.id, listed.id, overridden.id]));
+    for (const id of [groupOnly.id, peopleOnly.id, listed.id]) expect((await settle(id, worker, "no_recipient")).error).toBeNull();
+    expect((await settle(overridden.id, worker, "no_recipient", "סיבה מפורשת")).error).toBeNull();
+    await releaseAll(worker);
+
+    expect((await read(groupOnly.id)).lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, והודעה מהסוג הזה נשלחת רק לקבוצה.");
+    expect((await read(peopleOnly.id)).lastError).toBe("אין נמען: לאף משתמש של החברה אין מספר טלפון תקין, והודעה מהסוג הזה לא נשלחת לקבוצה.");
+    expect((await read(listed.id)).lastError).toBe(
+      "אין נמען: לאף אחד מהמשתמשים שנבחרו להודעה הזו אין מספר טלפון תקין, או שהם כבר לא משויכים לחברה.",
+    );
+    expect((await read(overridden.id)).lastError).toBe("סיבה מפורשת");
+    for (const row of [groupOnly, peopleOnly, listed, overridden]) expect(await statusOf(row.id)).toBe("failed");
+  }, 60000);
+
+  it("two recipients, one unreachable: three tries reach only it, then 'send again' gives three fresh tries and contacts only it (0124)", async () => {
+    const company = await createTestCompany(`לקוח שני נמענים ${randomUUID()}`, "customer");
+    cleanupFns.push(async () => {
+      await db.delete(notificationOutbox).where(eq(notificationOutbox.recipientCompanyId, company.id));
+      await deleteTestCompany(company.id);
+    });
+    // Pushed after the company's cleanup, so they run before it (last-in,
+    // first-out): a company with users cannot be deleted.
+    for (const phone of ["0500000021", "0500000022"]) {
+      const person = await createTestProfile({ companyId: company.id, role: "customer", phoneNumber: phone });
+      cleanupFns.push(() => deleteTestUser(person.userId));
+    }
+    const row = await createTestOutboxRow({
+      tradingDayId: dayId,
+      recipientType: "customer",
+      recipientCompanyId: company.id,
+      templateKey: "order_reminder",
+      payload: { tradeDate: "2026-12-17", lines: [] },
+    });
+    await db.update(notificationSettings).set({ whatsappEnabled: true }).where(eq(notificationSettings.id, true));
+
+    const sentTo: string[][] = [];
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await db.update(notificationOutbox).set({ nextAttemptAt: null }).where(eq(notificationOutbox.id, row.id));
+      const channel = new FakeNotificationChannel(["972500000022"]);
+      await drainNotificationOutbox({ client: service, channel });
+      sentTo.push(channel.sent.map((message) => message.to).filter((to) => to.startsWith("9725000000")).sort());
+    }
+    expect(sentTo).toEqual([["972500000021", "972500000022"], ["972500000022"], ["972500000022"]]);
+    expect(await statusOf(row.id)).toBe("failed");
+    expect((await read(row.id)).sentTargets).toEqual(["972500000021"]);
+
+    const again = await admin.rpc("retry_outbox_row", { p_outbox_id: row.id });
+    expect(again.data).toMatchObject({ attempt_count: 0, next_attempt_at: null, sent_targets: ["972500000021"] });
+    const channel = new FakeNotificationChannel();
+    await drainNotificationOutbox({ client: service, channel });
+    expect(channel.sent.map((message) => message.to).filter((to) => to.startsWith("9725000000"))).toEqual(["972500000022"]);
+    expect(await statusOf(row.id)).toBe("sent");
+    expect((await read(row.id)).sentTargets?.sort()).toEqual(["972500000021", "972500000022"]);
+  }, 90000);
+
+  it("open screens are told when a message becomes a final failure, is sent again, or goes out after that — and at no other change", async () => {
+    // broadcast_table_changed (0060) marks the transaction it has sent for;
+    // reading that mark back after one update tells whether the trigger fired,
+    // without depending on Realtime itself.
+    const fired = async (rowId: string, change: Partial<typeof notificationOutbox.$inferInsert>) =>
+      db.transaction(async (tx) => {
+        await tx.update(notificationOutbox).set(change).where(eq(notificationOutbox.id, rowId));
+        const [mark] = await tx.execute<{ fired: boolean }>(
+          sql`select coalesce(current_setting('ori.live_updates_sent_in', true) = pg_current_xact_id()::text, false) as fired`,
+        );
+        return mark!.fired;
+      });
+    const [row] = await queue(1);
+    expect(await fired(row!.id, { claimedAt: new Date(), claimedBy: randomUUID() }), "a claim").toBe(false);
+    expect(await fired(row!.id, { claimedAt: null, claimedBy: null, attemptCount: 1, lastError: "x" }), "try 1 failed").toBe(false);
+    expect(await fired(row!.id, { attemptCount: 2 }), "try 2 failed").toBe(false);
+    expect(await fired(row!.id, { attemptCount: 3 }), "final failure").toBe(true);
+    expect(await fired(row!.id, { attemptCount: 0, retryRequestedAt: new Date() }), "send again").toBe(true);
+    expect(await fired(row!.id, { sentAt: new Date() }), "sent after send again").toBe(true);
+    const [plain] = await queue(1);
+    expect(await fired(plain!.id, { sentAt: new Date() }), "an ordinary send").toBe(false);
+  }, 30000);
 
   it("a WhatsApp-wide problem costs no try, and the run status keeps it through an idle run until a delivery", async () => {
     const [row] = await queue(1);
