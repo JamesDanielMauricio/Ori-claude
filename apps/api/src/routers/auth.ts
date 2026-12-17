@@ -8,7 +8,7 @@ import {
   updateUserEmail,
 } from "@ori/domain/auth";
 import { emailSchema } from "@ori/shared/email";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@ori/shared/password";
+import { MIN_OFFICE_PASSWORD_LENGTH, passwordFitsBcrypt } from "@ori/shared/password";
 import { userRoleSchema } from "@ori/shared/roles";
 import { z } from "zod";
 
@@ -93,17 +93,17 @@ export const authRouter = router({
     }),
 
   // The office sets a user's password itself and tells them what it is: no
-  // WhatsApp needed. Signs the user out everywhere and clears their
-  // "temporary password" flag; see
-  // packages/domain/src/auth/admin-set-password.ts. Allows: a signed-in
-  // backoffice user only, for any account but their own. Protects against:
-  // anyone else setting a password on someone's account. `backofficeProcedure`
-  // rejects them before the service-role call runs.
+  // WhatsApp needed, and as short as 4 characters (the last 4 digits of their
+  // phone, say). Signs the user out everywhere and clears their "temporary
+  // password" flag; see packages/domain/src/auth/admin-set-password.ts.
+  // Allows: a signed-in backoffice user only, for any account but their own.
+  // Protects against: anyone else setting a password on someone's account.
+  // `backofficeProcedure` rejects them before the database write runs.
   adminSetPassword: backofficeProcedure
     .input(
       z.object({
         targetUserId: z.string().uuid(),
-        password: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
+        password: z.string().min(MIN_OFFICE_PASSWORD_LENGTH).refine(passwordFitsBcrypt),
       }),
     )
     .mutation(async ({ input, ctx }) => {

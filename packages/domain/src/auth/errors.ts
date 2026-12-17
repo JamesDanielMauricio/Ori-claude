@@ -56,27 +56,6 @@ export class OwnPasswordError extends Error {
   }
 }
 
-// Supabase Auth refused the new password under the project's password rules
-// (on the hosted project, set in its dashboard). `reasons` is Supabase's list:
-// "length", "characters", "pwned". Nothing was changed.
-export class WeakPasswordError extends Error {
-  constructor(readonly reasons: string[]) {
-    super(`Password refused as weak: ${reasons.join(", ") || "no reason given"}`);
-    this.name = "WeakPasswordError";
-  }
-}
-
-// The new password is saved, but the step after it failed: signing the user
-// out everywhere and clearing their "temporary password" flag. The office
-// needs to know the password already changed. Saving the same password again
-// is safe and finishes the job.
-export class PasswordSetNotFinishedError extends Error {
-  constructor(cause: unknown) {
-    super("The password was set, but ending the user's logins failed.", { cause });
-    this.name = "PasswordSetNotFinishedError";
-  }
-}
-
 // The new login email is already on another account — nothing was changed.
 export class EmailInUseError extends Error {
   constructor() {

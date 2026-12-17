@@ -162,14 +162,15 @@ describe("auth router — role guards", () => {
     await expect(signInTestUser(grower.email, grower.password)).resolves.toBeDefined();
   });
 
-  it("a backoffice caller sets another user's password, and the user signs in with it", async () => {
+  it("a backoffice caller sets another user's 4-digit password, and the user signs in with it", async () => {
     const company = await createTestCompany();
     cleanupFns.push(() => deleteTestCompany(company.id));
     const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
     cleanupFns.push(() => deleteTestUser(admin.userId));
     const target = await createTestProfile({ companyId: company.id, role: "customer" });
     cleanupFns.push(() => deleteTestUser(target.userId));
-    const password = `Office-Set-${randomUUID()}`;
+    // Under Supabase's own minimum of 6: the office hands out 4-digit ones.
+    const password = String(1000 + Math.floor(Math.random() * 9000));
 
     const trpcCaller = appRouter.createCaller(
       contextWithCaller({ userId: admin.userId, email: admin.email, role: "backoffice" }),
@@ -204,7 +205,7 @@ describe("auth router — role guards", () => {
         "לא ניתן לשנות כאן את הסיסמה של החשבון שלך. לשינוי הסיסמה שלך השתמש במסך קביעת הסיסמה.",
     });
     await expect(
-      trpcCaller.auth.adminSetPassword({ targetUserId: target.userId, password: "1234567" }),
+      trpcCaller.auth.adminSetPassword({ targetUserId: target.userId, password: "123" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     // Neither changed anything.
     await expect(signInTestUser(admin.email, admin.password)).resolves.toBeDefined();

@@ -87,19 +87,15 @@ describe("adminSetPassword", () => {
     expect(await mustChangePassword(target.userId)).toBe(false);
   }, 30000);
 
-  // What the office does when the step after the password failed: saves the
-  // same password again. That must finish the job, not be refused.
-  it("setting the same password a second time succeeds", async () => {
+  // The office hands out 4-digit passwords (the last 4 digits of the phone),
+  // under Supabase's own minimum of 6, which is why the hash is written
+  // straight into auth.users rather than through the Admin API.
+  it("a 4-digit password signs in", async () => {
     const { target } = await signedInTarget();
-    const password = newPassword();
+    const password = String(1000 + Math.floor(Math.random() * 9000));
 
     await adminSetPassword({ targetUserId: target.userId, actorUserId: randomUUID(), password });
-    await signInTestUser(target.email, password);
-    await expect(
-      adminSetPassword({ targetUserId: target.userId, actorUserId: randomUUID(), password }),
-    ).resolves.toBeUndefined();
 
-    expect(await sessionCount(target.userId)).toBe(0);
     await expect(signInTestUser(target.email, password)).resolves.toBeDefined();
   }, 30000);
 

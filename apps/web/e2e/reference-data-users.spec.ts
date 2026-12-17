@@ -288,7 +288,8 @@ test.describe("Backoffice — Users", () => {
       .filter({ hasText: profile!.display_name })
       .click();
 
-    const newPassword = `Office-${randomUUID().slice(0, 8)}`;
+    // 4 digits, as the office hands them out (the last 4 of the phone).
+    const newPassword = String(1000 + Math.floor(Math.random() * 9000));
     await page.getByLabel("סיסמה חדשה").fill(newPassword);
     await page.getByRole("button", { name: "שמור סיסמה" }).click();
 
