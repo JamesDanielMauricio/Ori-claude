@@ -35,8 +35,10 @@ export const companies = pgTable("companies", {
   // while a grower still points at it is a data-integrity problem to
   // surface, not silently null out.
   transporterCompanyId: uuid("transporter_company_id").references((): AnyPgColumn => companies.id),
-  // Customer-only in practice — whether this company sees prices in
-  // arrangement-close WhatsApp notifications.
+  // Customer-only in practice — Bubble's "Can see product prices"
+  // (מורשה לראות מחירים on the customers screen). A customer sees prices
+  // only when this AND the day's daily_shops.can_see_prices are on, both in
+  // the shop (0072) and in the closing WhatsApp message (0083).
   canSeeProductPrices: boolean("can_see_product_prices"),
   // Company-level WhatsApp group id for notifications; when empty the
   // notifications module falls back to per-user dispatch (a later
