@@ -13,11 +13,9 @@ import type { ProductVariety } from "@/lib/queries/reference-data";
 import {
   CREATED_AT_FORMAT,
   NAME_GUTTER,
-  NEW_ROW_ID,
   orDash,
   type FormState,
 } from "./catalog-form";
-import { ProductCodeCell } from "./product-code-cell";
 import type { useVarietyPhoto } from "./use-variety-photo";
 import { VarietyPhotoButton } from "./variety-photo-button";
 
@@ -193,8 +191,10 @@ export function buildVarietyColumns({
         />
       ),
     },
-    // No משפחה or סוג אריזה column (client, 2026-12-16, removed outright —
-    // his choice over hiding them by default). A variety keeps the values it
+    // No קוד מוצר column (owner, 2026-12-18, removed). The upload still reads
+    // a code in a file's "קוד מוצר" column (lib/picking-import.ts); the table
+    // just no longer shows it. No משפחה or סוג אריזה column either (client,
+    // 2026-12-16, removed outright — his choice over hiding them by default). A variety keeps the values it
     // has: the form still carries them and every save sends them back
     // unchanged (catalog-form.tsx). A new variety takes its family from the
     // group its "זן חדש" row was opened in, and has no pack type.
@@ -335,19 +335,6 @@ export function buildVarietyColumns({
       label: "נוצר",
       render: (row) =>
         orDash(row.created_at ? CREATED_AT_FORMAT.format(new Date(row.created_at)) : null),
-    },
-    // קוד מוצר: the variety's id, which is its product code — what a file's
-    // "קוד מוצר" column names a product by in the "בשם מגדל" picking upload
-    // (lib/picking-import.ts). Not a field of its own, by the product owner's
-    // decision: the id is unique already, and the Bubble importer keeps it
-    // across its re-imports. Last, as it is a reference to copy rather than
-    // a value to read across the row, and read-only — no renderEdit, and
-    // nothing of it in the form or the save.
-    // A draft not yet saved has no id yet, so it shows nothing.
-    {
-      key: "code",
-      label: "קוד מוצר",
-      render: (row) => (row.id === NEW_ROW_ID ? null : <ProductCodeCell code={row.id} />),
     },
   ];
 }

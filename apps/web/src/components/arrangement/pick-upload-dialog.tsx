@@ -61,8 +61,8 @@ export interface PickUploadTarget {
 // whatever it is called.
 //
 // Each row of the file names its product by its code — the variety's id,
-// which the products screen shows and copies in its "קוד מוצר" column — by
-// its name, or by both; with a code, the code decides, and only a name that
+// which the products screen showed in a "קוד מוצר" column until 2026-12-18,
+// when the owner had it removed — by its name, or by both; with a code, the code decides, and only a name that
 // is exactly another line of the pick stops the upload. Any other name is
 // not checked against the code, which is why the preview always shows Ori's
 // own label for a line it changes: a row known only by its code still reads

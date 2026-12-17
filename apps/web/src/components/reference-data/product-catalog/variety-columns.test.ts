@@ -6,8 +6,8 @@ import { buildVarietyColumns, type VarietyColumnsContext } from "./variety-colum
 // Client, 2026-12-16: the products table (מוצרים and מוצרים שנקטפו share it)
 // drops משפחה, גודל and סוג אריזה, removed outright (his choice "B", over
 // hiding them by default), and בעונה. A product keeps whatever values it has
-// for them; they are just not shown or edited here any more. On 2026-12-18 he
-// asked for גודל back, on both screens.
+// for them; they are just not shown or edited here any more. On 2026-12-18
+// גודל came back on both screens, and קוד מוצר went.
 describe("the products table's columns", () => {
   const keys = buildVarietyColumns({
     form: blankForm("F"),
@@ -16,8 +16,8 @@ describe("the products table's columns", () => {
     saving: false,
   }).map((column) => column.key);
 
-  it("has no משפחה, סוג אריזה or בעונה column", () => {
-    for (const gone of ["family", "packType", "seasonal"]) expect(keys).not.toContain(gone);
+  it("has no משפחה, סוג אריזה, בעונה or קוד מוצר column", () => {
+    for (const gone of ["family", "packType", "seasonal", "code"]) expect(keys).not.toContain(gone);
   });
 
   it("has גודל after the name, then the rest, in order", () => {
@@ -30,7 +30,6 @@ describe("the products table's columns", () => {
       "orderCap",
       "highlight",
       "created",
-      "code",
     ]);
   });
 });
@@ -57,7 +56,6 @@ describe("the picked list's columns", () => {
       "orderCap",
       "highlight",
       "created",
-      "code",
     ]);
   });
 });
