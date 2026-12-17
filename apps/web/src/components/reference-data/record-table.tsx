@@ -287,9 +287,8 @@ export function RecordTable<T>({
   // Hides the delete action on rows it returns false for (the Users screen's
   // own account). Omitted, every row can be deleted.
   canDelete?: ((row: T) => boolean) | undefined;
-  // Omitted on the one screen with no "create" flow of its own (Users —
-  // accounts come from the bulk-import page instead); `toolbarExtra` is
-  // where that screen puts its own links in the add button's place.
+  // The toolbar's add button. Omit it on a screen with no "create" flow of
+  // its own; `toolbarExtra` holds any other links a screen needs beside it.
   onAdd?: (() => void) | undefined;
   addLabel?: string | undefined;
   toolbarExtra?: ReactNode;

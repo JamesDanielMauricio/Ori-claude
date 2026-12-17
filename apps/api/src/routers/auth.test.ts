@@ -211,4 +211,72 @@ describe("auth router — role guards", () => {
     await expect(signInTestUser(admin.email, admin.password)).resolves.toBeDefined();
     await expect(signInTestUser(target.email, target.password)).resolves.toBeDefined();
   });
+  function newCustomer(companyId: string) {
+    return {
+      email: `new-${randomUUID()}@example.test`,
+      displayName: `לקוח חדש ${randomUUID()}`,
+      role: "customer" as const,
+      companyId,
+      phoneNumber: null,
+      password: String(1000 + Math.floor(Math.random() * 9000)),
+      blockedProductVarietyIds: [],
+      productCategory: null,
+    };
+  }
+
+  it("createUser refuses a signed-out caller, a grower and a 3-character password", async () => {
+    const officeCompany = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(officeCompany.id));
+    const customerCompany = await createTestCompany(undefined, "customer");
+    cleanupFns.push(() => deleteTestCompany(customerCompany.id));
+    const admin = await createTestProfile({ companyId: officeCompany.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const grower = await createTestProfile({ companyId: officeCompany.id, role: "grower" });
+    cleanupFns.push(() => deleteTestUser(grower.userId));
+    const input = newCustomer(customerCompany.id);
+
+    await expect(
+      appRouter.createCaller(contextWithCaller(null)).auth.createUser(input),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      appRouter
+        .createCaller(
+          contextWithCaller({ userId: grower.userId, email: grower.email, role: "grower" }),
+        )
+        .auth.createUser(input),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      appRouter
+        .createCaller(
+          contextWithCaller({ userId: admin.userId, email: admin.email, role: "backoffice" }),
+        )
+        .auth.createUser({ ...input, password: "123" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // None of them created anything.
+    await expect(signInTestUser(input.email, input.password)).rejects.toThrow(/failed to sign in/);
+  });
+
+  it("a backoffice caller creates a customer who signs in with the office's password", async () => {
+    const officeCompany = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(officeCompany.id));
+    const customerCompany = await createTestCompany(undefined, "customer");
+    cleanupFns.push(() => deleteTestCompany(customerCompany.id));
+    const admin = await createTestProfile({ companyId: officeCompany.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const input = newCustomer(customerCompany.id);
+
+    const trpcCaller = appRouter.createCaller(
+      contextWithCaller({ userId: admin.userId, email: admin.email, role: "backoffice" }),
+    );
+
+    const created = await trpcCaller.auth.createUser(input);
+    cleanupFns.push(() => deleteTestUser(created.userId));
+    expect(created.email).toBe(input.email);
+    await expect(signInTestUser(input.email, input.password)).resolves.toBeDefined();
+
+    // The office's own company is no customer's: refused, in Hebrew.
+    await expect(
+      trpcCaller.auth.createUser({ ...newCustomer(officeCompany.id) }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "יש לבחור חברה שמתאימה לתפקיד." });
+  });
 });

@@ -31,6 +31,7 @@ export {
   saveProductInputSchema,
   toSaveProductRpcArgs,
   type SaveProductInput,
+  produceCategorySchema,
   saveUserInputSchema,
   toSaveUserRpcArgs,
   type SaveUserInput,

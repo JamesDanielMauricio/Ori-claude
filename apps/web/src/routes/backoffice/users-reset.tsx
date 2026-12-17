@@ -66,7 +66,7 @@ export default function UserPasswordPage() {
   const [targetUserId, setTargetUserId] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const queryClient = useQueryClient();
-  // Both change the Users table's סיסמה זמנית column: a link turns it on, a
+  // Both change the Users table's סיסמה column: a link turns "ממתין לשינוי" on, a
   // password set here turns it off. Not mounted here, so this only marks it stale.
   const invalidateUsers = () => {
     void queryClient.invalidateQueries({ queryKey: referenceDataQueries.users().queryKey });
