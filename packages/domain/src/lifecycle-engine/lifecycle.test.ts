@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@ori/db";
-import { companies, notificationOutbox } from "@ori/db/schema";
+import {
+  companies,
+  dailyOrders,
+  dailyShops,
+  lifecycleSessions,
+  notificationOutbox,
+  tradingDays,
+} from "@ori/db/schema";
 import {
   createTestBackofficeAdmin,
   createTestCompany,
@@ -12,12 +19,14 @@ import {
   runCleanup,
   signInTestUser,
 } from "@ori/domain/auth/testing";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
   LIFECYCLE_ERROR_CODES,
   toCloseArrangementRpcArgs,
+  toCloseShopRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toOpenShopRpcArgs,
   toRevertPickToDraftRpcArgs,
@@ -137,7 +146,10 @@ describe("lifecycle engine", () => {
     expect(submit.data).toMatchObject({ status: "submitted", pickup_time: "06:30:00" });
 
     // --- Phase 2: Open Shop ---
-    const openShop = await backoffice.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true }));
+    const openShop = await backoffice.rpc(
+      "open_shop",
+      toOpenShopRpcArgs({ tradingDayId: day.id, canSeePrices: true }),
+    );
     expect(openShop.error).toBeNull();
     expect(openShop.data).toMatchObject({ trading_day_id: day.id, status: "open" });
 
@@ -162,7 +174,13 @@ describe("lifecycle engine", () => {
       .select("id", { count: "exact", head: true })
       .eq("trading_day_id", day.id);
 
-    const closeShop = await backoffice.rpc("close_shop");
+    const closeShop = await backoffice.rpc(
+
+      "close_shop",
+
+      toCloseShopRpcArgs({ tradingDayId: day.id }),
+
+    );
     expect(closeShop.error).toBeNull();
     expect(closeShop.data).toMatchObject({ trading_day_id: day.id, session_type: "close_shop" });
 
@@ -299,8 +317,8 @@ describe("lifecycle engine", () => {
     cleanupFns.push(() => deleteTestTradingDay(dayId));
 
     const [firstOpen, secondOpen] = await Promise.all([
-      backoffice.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true })),
-      backoffice.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true })),
+      backoffice.rpc("open_shop", toOpenShopRpcArgs({ tradingDayId: dayId, canSeePrices: true })),
+      backoffice.rpc("open_shop", toOpenShopRpcArgs({ tradingDayId: dayId, canSeePrices: true })),
     ]);
 
     const openResults = [firstOpen, secondOpen];
@@ -339,13 +357,19 @@ describe("lifecycle engine", () => {
     // call exercising the phase check on its own, independent of the
     // `for update` locking that also happens to catch a genuine race).
     await backoffice.from("trading_days").update({ phase: "shop_open" }).eq("id", day.id);
-    const openShopOutOfOrder = await backoffice.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true }));
+    const openShopOutOfOrder = await backoffice.rpc(
+      "open_shop",
+      toOpenShopRpcArgs({ tradingDayId: day.id, canSeePrices: true }),
+    );
     expect(openShopOutOfOrder.error).not.toBeNull();
     expect(openShopOutOfOrder.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
     await backoffice.from("trading_days").update({ phase: "initiated" }).eq("id", day.id);
 
     // The day is only "initiated" — close_shop expects "shop_open".
-    const closeShop = await backoffice.rpc("close_shop");
+    const closeShop = await backoffice.rpc(
+      "close_shop",
+      toCloseShopRpcArgs({ tradingDayId: day.id }),
+    );
     expect(closeShop.error).not.toBeNull();
     expect(closeShop.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
 
@@ -402,8 +426,8 @@ describe("lifecycle engine", () => {
     // race, not two sequential calls where the second trivially fails
     // because the first already committed.
     const [first, second] = await Promise.all([
-      backoffice.rpc("close_shop"),
-      backoffice.rpc("close_shop"),
+      backoffice.rpc("close_shop", toCloseShopRpcArgs({ tradingDayId: day.id })),
+      backoffice.rpc("close_shop", toCloseShopRpcArgs({ tradingDayId: day.id })),
     ]);
 
     const results = [first, second];
@@ -474,6 +498,126 @@ describe("lifecycle engine", () => {
     const { data: dayAfter } = await backoffice.from("trading_days").select("phase").eq("id", day.id).single();
     expect(dayAfter).toMatchObject({ phase: "closed" });
   });
+
+  // Migration 0123, the shop dialogs' counterpart of 0122's close-day test
+  // (arrangement.test.ts): "פתיחת חנות" and "סגירת חנות" used to act on
+  // whichever day was open. A dialog opened for day A and confirmed after A
+  // had run its whole day and day B had started acted on B: it opened B's
+  // shop (sending every customer B's "the shop is open" message) or closed
+  // it. Now each sends A's id, and the function acts on that day only.
+  it("open_shop and close_shop act only on the day they name: stale confirms for an earlier day leave the next day untouched", async () => {
+    const backoffice = await signedInBackoffice();
+    const today = new Date().toISOString().slice(0, 10);
+    const nextDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    // Day A, with the open-shop dialog opened for it (and later the
+    // close-shop dialog): each keeps A's id. A then runs its whole day.
+    const initiateA = await backoffice.rpc(
+      "initiate_business_day",
+      toInitiateBusinessDayRpcArgs({ tradeDate: today }),
+    );
+    expect(initiateA.error).toBeNull();
+    const dayA = initiateA.data!;
+    cleanupFns.push(() => deleteTestTradingDay(dayA.id));
+    const dialogForA = { tradingDayId: dayA.id };
+    expect(
+      (await backoffice.rpc("open_shop", toOpenShopRpcArgs({ ...dialogForA, canSeePrices: true })))
+        .error,
+    ).toBeNull();
+    expect((await backoffice.rpc("close_shop", toCloseShopRpcArgs(dialogForA))).error).toBeNull();
+    expect(
+      (await backoffice.rpc("close_arrangement", toCloseArrangementRpcArgs(dialogForA))).error,
+    ).toBeNull();
+
+    // Day B starts.
+    const initiateB = await backoffice.rpc(
+      "initiate_business_day",
+      toInitiateBusinessDayRpcArgs({ tradeDate: nextDate }),
+    );
+    expect(initiateB.error).toBeNull();
+    const dayB = initiateB.data!;
+    cleanupFns.push(() => deleteTestTradingDay(dayB.id));
+
+    // Everything opening or closing B's shop writes, read straight from the
+    // database. Outbox rows without their delivery columns, which the
+    // WhatsApp sender may change at any moment.
+    async function footprintOfB() {
+      const [day] = await db.select().from(tradingDays).where(eq(tradingDays.id, dayB.id));
+      const shops = await db.select().from(dailyShops).where(eq(dailyShops.tradingDayId, dayB.id));
+      const orders = await db
+        .select()
+        .from(dailyOrders)
+        .where(eq(dailyOrders.tradingDayId, dayB.id))
+        .orderBy(dailyOrders.id);
+      const outbox = await db
+        .select({ id: notificationOutbox.id, templateKey: notificationOutbox.templateKey })
+        .from(notificationOutbox)
+        .where(eq(notificationOutbox.tradingDayId, dayB.id))
+        .orderBy(notificationOutbox.id);
+      const sessions = await db
+        .select()
+        .from(lifecycleSessions)
+        .where(eq(lifecycleSessions.tradingDayId, dayB.id))
+        .orderBy(lifecycleSessions.id);
+      return { day, shops, orders, outbox, sessions };
+    }
+
+    // A's old open-shop dialog is confirmed: refused, naming A's date, and
+    // B has no shop, no orders and no "shop is open" messages.
+    const started = await footprintOfB();
+    expect(started.day?.phase).toBe("initiated");
+    const staleOpen = await backoffice.rpc(
+      "open_shop",
+      toOpenShopRpcArgs({ ...dialogForA, canSeePrices: true }),
+    );
+    expect(staleOpen.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
+    expect(staleOpen.error?.message).toBe(
+      `INVALID_STATE: cannot open shop — the trading day of ${dayA.trade_date} is in phase closed, expected initiated`,
+    );
+    expect(await footprintOfB()).toEqual(started);
+
+    // A page from before 0123 calls the forms without a day (left out of the
+    // generated types on purpose, hence the untyped client): refused with a
+    // Hebrew "refresh", nothing written.
+    const oldPage = backoffice as unknown as SupabaseClient;
+    const oldOpen = await oldPage.rpc("open_shop", { p_can_see_prices: true });
+    expect(oldOpen.error?.code).toBe(LIFECYCLE_ERROR_CODES.REFRESH_REQUIRED);
+    expect(oldOpen.error?.message).toContain("רעננו את הדף");
+    expect(await footprintOfB()).toEqual(started);
+
+    // A fresh dialog opens B's shop.
+    const openB = await backoffice.rpc(
+      "open_shop",
+      toOpenShopRpcArgs({ tradingDayId: dayB.id, canSeePrices: true }),
+    );
+    expect(openB.error).toBeNull();
+    expect(openB.data).toMatchObject({ trading_day_id: dayB.id, status: "open" });
+    const opened = await footprintOfB();
+    expect(opened.day?.phase).toBe("shop_open");
+    expect(opened.outbox.some((row) => row.templateKey === "shop_open")).toBe(true);
+
+    // A's old close-shop dialog is confirmed: refused, and B's shop stays
+    // open for its customers.
+    const staleClose = await backoffice.rpc("close_shop", toCloseShopRpcArgs(dialogForA));
+    expect(staleClose.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
+    expect(staleClose.error?.message).toBe(
+      `INVALID_STATE: cannot close shop — the trading day of ${dayA.trade_date} is in phase closed, expected shop_open`,
+    );
+    const oldClose = await oldPage.rpc("close_shop");
+    expect(oldClose.error?.code).toBe(LIFECYCLE_ERROR_CODES.REFRESH_REQUIRED);
+    expect(await footprintOfB()).toEqual(opened);
+
+    // A fresh dialog closes B's shop.
+    const closeB = await backoffice.rpc(
+      "close_shop",
+      toCloseShopRpcArgs({ tradingDayId: dayB.id }),
+    );
+    expect(closeB.error).toBeNull();
+    expect(closeB.data).toMatchObject({ trading_day_id: dayB.id, session_type: "close_shop" });
+    const closed = await footprintOfB();
+    expect(closed.day?.phase).toBe("shop_closed");
+    expect(closed.shops.map((shop) => shop.status)).toEqual(["closed"]);
+  }, 45000);
 
   it("the arrangement-edit rule: pallets_picked can never drop below what's already arranged", async () => {
     const backoffice = await signedInBackoffice();
@@ -873,7 +1017,13 @@ describe("lifecycle engine", () => {
     const day = initiate.data!;
     cleanupFns.push(() => deleteTestTradingDay(day.id));
 
-    const openShop = await backoffice.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true }));
+    const openShop = await backoffice.rpc(
+
+      "open_shop",
+
+      toOpenShopRpcArgs({ tradingDayId: day.id, canSeePrices: true }),
+
+    );
     expect(openShop.error).toBeNull();
 
     const activeRows = await db

@@ -30,6 +30,7 @@ import {
 import {
   LIFECYCLE_ERROR_CODES,
   toCloseArrangementRpcArgs,
+  toCloseShopRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toUpdatePickProductPalletsRpcArgs,
 } from "@ori/domain/lifecycle-engine";
@@ -122,7 +123,10 @@ describe("arrangement module", () => {
     // ON CONFLICT DO NOTHING — creating the order line first would leave
     // open_shop to collide with it on daily_orders' own
     // (trading_day_id, customer_company_id) unique constraint.
-    const openShop = await admin.client.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await admin.client.rpc("open_shop", {
+      p_trading_day_id: day.id,
+      p_can_see_prices: true,
+    });
     expect(openShop.error).toBeNull();
 
     const pick = await getDailyPickForGrower(day.id, grower.companyId);
@@ -147,6 +151,12 @@ describe("arrangement module", () => {
   // migration 0122 close_arrangement closes only the day it is given.
   function closeDay(tradingDayId: string) {
     return admin.client.rpc("close_arrangement", toCloseArrangementRpcArgs({ tradingDayId }));
+  }
+
+  // "סגירת חנות" for one day: since migration 0123 close_shop also closes only
+  // the day it is given.
+  function closeShop(tradingDayId: string) {
+    return admin.client.rpc("close_shop", toCloseShopRpcArgs({ tradingDayId }));
   }
 
   it("create_arrangement_record blocks over-allocation against the pick line's own pallets_picked ceiling", async () => {
@@ -227,7 +237,13 @@ describe("arrangement module", () => {
     const day = initiate.data!;
     cleanupFns.push(() => deleteTestTradingDay(day.id));
 
-    const openShop = await admin.client.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await admin.client.rpc("open_shop", {
+
+      p_trading_day_id: day.id,
+
+      p_can_see_prices: true,
+
+    });
     expect(openShop.error).toBeNull();
 
     // 10 pallets picked — each of the two racing calls (6 pallets) is
@@ -676,8 +692,7 @@ describe("arrangement module", () => {
 
   it("save_arrangement_proposal refuses an arrangement that closed since the proposal was read, and saves nothing", async () => {
     const { day, pickProductId, customer } = await setUpDayWithSupplyAndDemand(5, 3);
-    const closeShop = await admin.client.rpc("close_shop");
-    expect(closeShop.error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
@@ -1582,7 +1597,7 @@ describe("arrangement module", () => {
 
   it("save_arrangement_changes is refused once the arrangement has closed", async () => {
     const { day, pickProductId: line, customer } = await setUpDayWithSupplyAndDemand(5, 3);
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
 
     const saved = await saveChanges(day.id, [
@@ -1881,7 +1896,7 @@ describe("arrangement module", () => {
     // Day A reaches shop_closed, and the close dialog is opened for it: it
     // keeps A's id and date.
     const { day: dayA } = await setUpDayWithSupplyAndDemand(5, 5);
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(dayA.id)).error).toBeNull();
     const dialogForA = { tradingDayId: dayA.id, tradeDate: dayA.trade_date };
 
     // Another session closes A.
@@ -1921,7 +1936,7 @@ describe("arrangement module", () => {
       .update(productVarieties)
       .set({ highlightPriceFluctuations: true })
       .where(eq(productVarieties.id, growerB.varietyId));
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(dayB.id)).error).toBeNull();
 
     const before = await closeDayFootprint(dayB.id, growerB.varietyId);
     expect(before.day?.phase).toBe("shop_closed");
@@ -2014,8 +2029,7 @@ describe("arrangement module", () => {
         and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)),
       );
 
-    const closeShop = await admin.client.rpc("close_shop");
-    expect(closeShop.error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
 
     const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
@@ -2118,7 +2132,7 @@ describe("arrangement module", () => {
       .set({ status: "submitted" })
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
 
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
 
     const closingAlerts = async () =>
@@ -2179,8 +2193,7 @@ describe("arrangement module", () => {
         and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)),
       );
 
-    const closeShop = await admin.client.rpc("close_shop");
-    expect(closeShop.error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
 
     const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
@@ -2227,7 +2240,7 @@ describe("arrangement module", () => {
       .update(dailyOrders)
       .set({ status: "submitted" })
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
 
     const { data: record } = await admin.client
@@ -2267,7 +2280,7 @@ describe("arrangement module", () => {
       .update(dailyOrders)
       .set({ status: "submitted" })
       .where(and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)));
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
 
     const { data: record } = await admin.client
@@ -2324,8 +2337,7 @@ describe("arrangement module", () => {
         and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)),
       );
 
-    const closeShop = await admin.client.rpc("close_shop");
-    expect(closeShop.error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
@@ -2382,8 +2394,7 @@ describe("arrangement module", () => {
         and(eq(dailyOrders.tradingDayId, day.id), eq(dailyOrders.customerCompanyId, customer.id)),
       );
 
-    const closeShop = await admin.client.rpc("close_shop");
-    expect(closeShop.error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     const closeArrangement = await closeDay(day.id);
     expect(closeArrangement.error).toBeNull();
 
@@ -2429,7 +2440,7 @@ describe("arrangement module", () => {
     expect(completed.data?.completion_messaged_at).toBeTruthy();
     expect((await sales()).map((row) => row.recipient_company_id).sort()).toEqual([grower.companyId, transporter.id].sort());
 
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
     expect(await sales()).toHaveLength(2);
   }, 30000);
@@ -2485,7 +2496,7 @@ describe("arrangement module", () => {
     // Re-sizing the item keeps its check.
     expect((await arrangeNow(pickProductId, customer.id, 3)).checked).toBe(true);
 
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await closeShop(day.id)).error).toBeNull();
     expect((await closeDay(day.id)).error).toBeNull();
     await setChecked(false);
     expect(await checkedOf()).toBe(false);
