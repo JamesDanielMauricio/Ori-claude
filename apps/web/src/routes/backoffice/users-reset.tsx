@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@ori/shared/password";
+import { MAX_PASSWORD_BYTES, MIN_OFFICE_PASSWORD_LENGTH } from "@ori/shared/password";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
@@ -99,7 +99,7 @@ export default function UserPasswordPage() {
 
   const selected = usersQuery.data?.find((row) => row.user_id === targetUserId) ?? null;
   const selectedDigits = lastFourDigits(selected?.phone_number ?? null);
-  const passwordLongEnough = newPassword.length >= MIN_PASSWORD_LENGTH;
+  const passwordLongEnough = newPassword.length >= MIN_OFFICE_PASSWORD_LENGTH;
 
   function handleSelect(next: string) {
     setTargetUserId(next);
@@ -184,6 +184,7 @@ export default function UserPasswordPage() {
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}
+                  maxLength={MAX_PASSWORD_BYTES}
                   className={`${inputClassName} w-full text-left`}
                   disabled={!selected}
                   value={newPassword}
@@ -191,7 +192,7 @@ export default function UserPasswordPage() {
                 />
               </FormField>
               <p className="text-sm text-ink-muted">
-                לפחות {MIN_PASSWORD_LENGTH} תווים. מהשמירה והלאה המשתמש נכנס עם הסיסמה הזו בלבד.
+                לפחות {MIN_OFFICE_PASSWORD_LENGTH} תווים. מהשמירה והלאה המשתמש נכנס עם הסיסמה הזו בלבד.
               </p>
 
               <Button

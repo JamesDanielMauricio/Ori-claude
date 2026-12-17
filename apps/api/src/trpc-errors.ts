@@ -1,11 +1,9 @@
 import {
   EmailInUseError,
   OwnPasswordError,
-  PasswordSetNotFinishedError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
-  WeakPasswordError,
   type RecoveryLinkUndeliverableReason,
 } from "@ori/domain/auth";
 import { TRPCError } from "@trpc/server";
@@ -57,31 +55,13 @@ export function toTRPCError(error: unknown): TRPCError {
       cause: error,
     });
   }
-  // The three ways the office's "set a password" can fail. The first two are
-  // refusals before anything changed; the third comes after the password
-  // was already saved, so it says so.
+  // The office's own account, on the page that sets other people's
+  // passwords. Refused before anything changed.
   if (error instanceof OwnPasswordError) {
     return new TRPCError({
       code: "BAD_REQUEST",
       message:
         "לא ניתן לשנות כאן את הסיסמה של החשבון שלך. לשינוי הסיסמה שלך השתמש במסך קביעת הסיסמה.",
-      cause: error,
-    });
-  }
-  if (error instanceof WeakPasswordError) {
-    return new TRPCError({
-      code: "BAD_REQUEST",
-      message: error.reasons.includes("pwned")
-        ? "הסיסמה הזו מופיעה ברשימות של סיסמאות שדלפו, ולכן לא נשמרה. בחר סיסמה אחרת."
-        : "הסיסמה לא עומדת בכללי האבטחה של המערכת, ולכן לא נשמרה. בחר סיסמה ארוכה יותר, עם אותיות ומספרים.",
-      cause: error,
-    });
-  }
-  if (error instanceof PasswordSetNotFinishedError) {
-    return new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message:
-        "הסיסמה החדשה נשמרה, אבל ניתוק המשתמש מהמכשירים שלו לא הושלם. אפשר לשמור את אותה סיסמה שוב — זה בטוח ומשלים את הפעולה.",
       cause: error,
     });
   }

@@ -1,10 +1,8 @@
 import {
   OwnPasswordError,
-  PasswordSetNotFinishedError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
-  WeakPasswordError,
   type RecoveryLinkUndeliverableReason,
 } from "@ori/domain/auth";
 import { TRPCError } from "@trpc/server";
@@ -40,27 +38,10 @@ describe("toTRPCError", () => {
     expect(mapped.message).toContain("לנסות לשלוח שוב");
   });
 
-  it("refuses the office's own password, and a weak one, as BAD_REQUEST in Hebrew", () => {
+  it("refuses the office user's own password as BAD_REQUEST in Hebrew", () => {
     const own = toTRPCError(new OwnPasswordError());
     expect(own.code).toBe("BAD_REQUEST");
     expect(own.message).toContain("החשבון שלך");
-
-    const weak = toTRPCError(new WeakPasswordError(["length"]));
-    expect(weak.code).toBe("BAD_REQUEST");
-    expect(weak.message).toContain("לא נשמרה");
-    expect(weak.message).not.toContain("length");
-
-    // A leaked password gets its own reason: "longer" wouldn't help.
-    const leaked = toTRPCError(new WeakPasswordError(["pwned"]));
-    expect(leaked.message).toContain("דלפו");
-  });
-
-  it("tells the office a password was saved even though the sign-out step failed, and that saving again is safe", () => {
-    const mapped = toTRPCError(new PasswordSetNotFinishedError(new Error("connection reset")));
-    expect(mapped.code).toBe("INTERNAL_SERVER_ERROR");
-    expect(mapped.message).toContain("הסיסמה החדשה נשמרה");
-    expect(mapped.message).toContain("בטוח");
-    expect(mapped.message).not.toContain("connection reset");
   });
 
   it("maps a missing user to NOT_FOUND in Hebrew", () => {
