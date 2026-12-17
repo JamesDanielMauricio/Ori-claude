@@ -34,10 +34,6 @@ itself. "Not sent within 12 hours" (`expired`, `0078`) also counts as a final fa
 screen and in the sidebar: nothing sends it on its own either. Unsent rows that already used 3 or 4
 of the old five tries read as final failures from `0124` on.
 
-**Staging aid.** `WHATSAPP_FAKE_PROVIDER=on` on a project that is not live makes the dispatcher work
-the real recipients but send nothing; targets listed in `WHATSAPP_FAKE_FAIL_TARGETS` fail as
-temporary errors. Ignored on live and under `forceEnv=live`.
-
 **How it was checked.** PGlite (PostgreSQL in WASM) with the real `0060`/`0078`/`0107` functions
 and stubs for Supabase's schemas: the waits, the final failure, the slack, every no-recipient reason,
 send again, the trigger firing on exactly the three changes, the schedule and its Vault guard, and
