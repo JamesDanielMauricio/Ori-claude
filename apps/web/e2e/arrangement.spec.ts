@@ -117,7 +117,7 @@ test.describe("Backoffice — arrangement workspace", () => {
 
     const openShop = await adminClient.rpc(
       "open_shop",
-      toOpenShopRpcArgs(openShopInputSchema.parse({ canSeePrices: true })),
+      toOpenShopRpcArgs(openShopInputSchema.parse({ tradingDayId: dayId, canSeePrices: true })),
     );
     if (openShop.error) throw openShop.error;
 
@@ -453,7 +453,7 @@ test.describe("Backoffice — arrangement workspace", () => {
     const closeDayButton = page.getByRole("button", { name: "סגירת יום עסקים" });
     await expect(closeDayButton).toBeDisabled();
 
-    const closeShop = await adminClient.rpc("close_shop");
+    const closeShop = await adminClient.rpc("close_shop", { p_trading_day_id: dayId });
     if (closeShop.error) throw closeShop.error;
 
     await page.reload();
@@ -509,7 +509,7 @@ test.describe("Backoffice — arrangement workspace", () => {
     cleanupFns.push(() => deleteTestTradingDay(dayId));
     const openShop = await adminClient.rpc(
       "open_shop",
-      toOpenShopRpcArgs(openShopInputSchema.parse({ canSeePrices: true })),
+      toOpenShopRpcArgs(openShopInputSchema.parse({ tradingDayId: dayId, canSeePrices: true })),
     );
     if (openShop.error) throw openShop.error;
 
@@ -653,7 +653,7 @@ test.describe("Backoffice — arrangement workspace", () => {
     cleanupFns.push(() => deleteTestTradingDay(dayId));
     const openShop = await adminClient.rpc(
       "open_shop",
-      toOpenShopRpcArgs(openShopInputSchema.parse({ canSeePrices: true })),
+      toOpenShopRpcArgs(openShopInputSchema.parse({ tradingDayId: dayId, canSeePrices: true })),
     );
     if (openShop.error) throw openShop.error;
 

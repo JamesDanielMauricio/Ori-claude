@@ -25,6 +25,7 @@ import { getDailyOrderForCustomer, getOrderProductLine } from "../customer/test-
 import { toSavePickLinesRpcArgs, toSendPickReminderRpcArgs } from "../grower/schemas";
 import {
   toCloseArrangementRpcArgs,
+  toCloseShopRpcArgs,
   toDiscardBusinessDayRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toOpenShopRpcArgs,
@@ -136,8 +137,13 @@ describe("trading-day audit trail (migration 0121)", () => {
         }),
       ),
     );
-    ok(await office.client.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true })));
-    ok(await office.client.rpc("close_shop"));
+    ok(
+      await office.client.rpc(
+        "open_shop",
+        toOpenShopRpcArgs({ tradingDayId: day0.id, canSeePrices: true }),
+      ),
+    );
+    ok(await office.client.rpc("close_shop", toCloseShopRpcArgs({ tradingDayId: day0.id })));
     ok(
       await office.client.rpc(
         "close_arrangement",
@@ -266,7 +272,12 @@ describe("trading-day audit trail (migration 0121)", () => {
     ).toEqual([]);
 
     // --- The shop opens; the customer orders 6, the office changes it to 9 for them ---
-    ok(await office.client.rpc("open_shop", toOpenShopRpcArgs({ canSeePrices: true })));
+    ok(
+      await office.client.rpc(
+        "open_shop",
+        toOpenShopRpcArgs({ tradingDayId: day1.id, canSeePrices: true }),
+      ),
+    );
     ok(
       await customerUser.client.rpc(
         "submit_order",
@@ -410,7 +421,7 @@ describe("trading-day audit trail (migration 0121)", () => {
     expect(await auditOf(record2.id)).toHaveLength(1);
 
     // --- Close the shop, close the grower's pick (the truck), end the day ---
-    ok(await office.client.rpc("close_shop"));
+    ok(await office.client.rpc("close_shop", toCloseShopRpcArgs({ tradingDayId: day1.id })));
     ok(
       await office.client.rpc(
         "set_pick_closed",

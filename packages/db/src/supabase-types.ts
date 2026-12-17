@@ -1357,20 +1357,30 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["trading_days"]["Row"];
       };
+      // Migration 0123: open_shop and close_shop name their day, as
+      // close_arrangement does (0122). The database also keeps the forms
+      // without a day, which only refuse (P0010); they are left out here on
+      // purpose, so tsc rejects a call that passes arguments but not the day.
+      // A call with no arguments at all, rpc("close_shop"), still compiles
+      // (supabase-js makes `args` optional) and is refused at run time.
       open_shop: {
         Args: {
-          p_can_see_prices?: boolean;
+          p_trading_day_id: string;
+          p_can_see_prices: boolean;
         };
         Returns: Database["public"]["Tables"]["daily_shops"]["Row"];
       };
       close_shop: {
-        Args: Record<PropertyKey, never>;
+        Args: {
+          p_trading_day_id: string;
+        };
         Returns: Database["public"]["Tables"]["lifecycle_sessions"]["Row"];
       };
       // Migration 0122: names the day to close. The database also keeps a
       // no-argument close_arrangement(), but it only refuses (P0010) so a page
       // left open from before 0122 is told to refresh. It is left out here on
-      // purpose, so tsc rejects any new call without the day.
+      // purpose; as for close_shop above, only rpc("close_arrangement") with
+      // no arguments at all still compiles, and is refused at run time.
       close_arrangement: {
         Args: {
           p_trading_day_id: string;
