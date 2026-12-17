@@ -10,5 +10,6 @@ good, delete its row.
 
 | Hidden on | Screen | Feature | How to bring it back |
 | --- | --- | --- | --- |
+| 2026-12-18 | משתמשים | The "ייבוא משתמשים" button, which opened the bulk-import page (several users at once, each with a one-time link to choose a password). Users are added on the table's own "משתמש חדש" row instead. The page itself still works at /backoffice/users/import. | Set `SHOW_USER_IMPORT` to `true` in `apps/web/src/routes/backoffice/users.tsx`, and bring back the import steps in `apps/web/e2e/reference-data-users.spec.ts` (replaced in the same change). |
 | 2026-12-09 | סידור, customer cards | The chevron on an order line that opened its per-grower allocation list, where each grower's arrangement could be changed or removed (✕). | Set `SHOW_ALLOCATION_LIST` to `true` in `apps/web/src/components/arrangement/customer-demand-board.tsx`. |
 | 2026-12-09 | סידור, customer cards | Clicking an order line's name and numbers to narrow the growers column to the growers of that product ("מציג מגדלים עם …", cleared with "נקה סינון"). | Set `FILTER_GROWERS_FROM_LINE` to `true` in `apps/web/src/components/arrangement/customer-demand-board.tsx`, and restore the filter steps in `apps/web/e2e/arrangement.spec.ts` (removed in the same change). |

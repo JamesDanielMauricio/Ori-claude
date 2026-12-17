@@ -14,6 +14,7 @@ export {
   type SendRecoveryLink,
 } from "./admin-reset-password";
 export { adminSetPassword, type AdminSetPasswordInput } from "./admin-set-password";
+export { adminCreateUser, type AdminCreateUserInput } from "./admin-create-user";
 export { createWhatsAppRecoveryDelivery } from "./whatsapp-recovery-delivery";
 export { deleteUser, type DeleteUserInput } from "./delete-user";
 export { listUserEmails } from "./list-user-emails";

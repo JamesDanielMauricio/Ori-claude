@@ -18,8 +18,8 @@ import { createClient } from "@supabase/supabase-js";
 
 import { chooseOption } from "./choose-option";
 
-// A row created on a *different* page (the import flow below) has been
-// observed taking a few seconds to appear in this list after navigating
+// A row created on a *different* page (the bulk-import page, which this spec
+// once created its user on) has been observed taking a few seconds to appear in this list after navigating
 // straight here — reproduced against the real hosted Supabase project,
 // not local dev. Root-caused as far as it can be from the client side:
 // Postgres itself has no replication lag (single primary, no read
@@ -53,13 +53,10 @@ function editingRow(page: Page) {
   return page.locator("tr").filter({ has: page.getByRole("button", { name: "שמור" }) });
 }
 
-// Drives the Users screen through the browser. Unlike the other four
-// screens, "create" isn't a button on this screen itself — per the PRD, a
-// `profiles` row with no matching `auth.users` identity would be an
-// orphan, so account creation stays the existing bulk-import flow (linked
-// directly from this screen's list pane). This test exercises that real
-// create path first, then the Users screen's own edit (display name,
-// role, product blacklist) and delete on the account it just created.
+// Drives the Users screen through the browser. The first test adds a user
+// on the table's own "משתמש חדש" row (as in Bubble; the bulk-import page's
+// button is hidden since 2026-12-18), signs in as them, then edits (display
+// name, role, company) and deletes the account it just created.
 test.describe("Backoffice — Users", () => {
   const cleanupFns: Array<() => Promise<void>> = [];
 
@@ -67,7 +64,7 @@ test.describe("Backoffice — Users", () => {
     await runCleanup(cleanupFns);
   });
 
-  test("imports a user, then edits their profile and deletes them", async ({ page }) => {
+  test("adds a user on the Users screen, then edits their profile and deletes them", async ({ page }) => {
     test.setTimeout(60000);
     const targetCompany = await createTestGrowerCompany();
     cleanupFns.push(() => deleteTestCompanyById(targetCompany.id));
@@ -81,34 +78,52 @@ test.describe("Backoffice — Users", () => {
     const admin = await createTestProfile({ companyId: adminCompany.id, role: "backoffice" });
     cleanupFns.push(() => deleteTestUser(admin.userId));
 
+    const newUserEmail = `e2e-${randomUUID()}@example.test`;
+    const newUserDisplayName = `משתמש E2E ${randomUUID()}`;
+    const newUserPassword = String(1000 + Math.floor(Math.random() * 9000));
+    // The account this test makes, if it stops before deleting it below.
+    cleanupFns.push(async () => {
+      const { data } = await serviceClient()
+        .from("profiles")
+        .select("user_id")
+        .like("display_name", `${newUserDisplayName}%`);
+      for (const row of data ?? []) await deleteTestUser(row.user_id);
+    });
+
     await page.goto("/login");
     await page.getByLabel("אימייל").fill(admin.email);
     await page.getByLabel("סיסמה", { exact: true }).fill(admin.password);
     await page.getByRole("button", { name: "התחברות" }).click();
     await expect(page).toHaveURL(/\/backoffice\/shop$/);
 
-    // Create: the bulk-import flow.
-    await page.goto("/backoffice/users/import");
-    const newUserEmail = `e2e-${randomUUID()}@example.test`;
-    const newUserDisplayName = `משתמש E2E ${randomUUID()}`;
-    await page.getByLabel("אימייל").fill(newUserEmail);
-    await page.getByLabel("שם תצוגה").fill(newUserDisplayName);
-    await chooseOption(page.getByRole("combobox", { name: "תפקיד", exact: true }), "מגדל");
-    await chooseOption(
-      page.getByRole("combobox", { name: "חברה", exact: true }),
-      targetCompany.name,
-    );
-    await page.getByRole("button", { name: "צור משתמשים" }).click();
-
-    await expect(page.getByText("נוצר", { exact: true })).toBeVisible();
-
-    // Edit: back on the main Users screen, change display name + role. The
-    // row's own pencil icon turns the row itself into the edit form —
-    // there's no dialog for this any more, no separate "select the row,
-    // then press ערוך" step, and fields are read directly off the page
-    // since only one row can be mid-edit at a time.
+    // Create: the table's own "משתמש חדש" row, with the password the office
+    // gives the person.
     await page.goto("/backoffice/users");
+    await page.getByRole("button", { name: "משתמש חדש" }).click();
+    const newRow = editingRow(page);
+    await newRow.getByLabel("שם תצוגה").fill(newUserDisplayName);
+    await newRow.getByLabel("אימייל").fill(newUserEmail);
+    await newRow.getByLabel("סיסמה", { exact: true }).fill(newUserPassword);
+    // The company list follows the role: nothing to choose until a role is
+    // chosen, and then only that role's companies (a grower's, here).
+    const newCompanyBox = newRow.getByRole("combobox", { name: "חברה", exact: true });
+    await expect(newCompanyBox).toBeDisabled();
+    await chooseOption(newRow.getByRole("combobox", { name: "תפקיד", exact: true }), "מגדל");
+    await newCompanyBox.click();
+    const companyList = page.getByRole("listbox");
+    await expect(companyList.getByRole("option", { name: targetCompany.name, exact: true })).toBeVisible();
+    await expect(companyList.getByRole("option", { name: customerCompany.name, exact: true })).toHaveCount(0);
+    await companyList.getByRole("option", { name: targetCompany.name, exact: true }).click();
+    await newRow.getByRole("button", { name: "שמור" }).click();
+
     await waitForRowWithReload(page, newUserDisplayName);
+    // They can sign in at once, with the password the office typed.
+    await expect(signInTestUser(newUserEmail, newUserPassword)).resolves.toBeDefined();
+
+    // Edit: change display name + role. The row's own pencil icon turns the
+    // row itself into the edit form — there's no dialog for this any more,
+    // no separate "select the row, then press ערוך" step, and fields are
+    // read directly off the page since only one row can be mid-edit at a time.
     await page
       .locator("tr")
       .filter({ hasText: newUserDisplayName })

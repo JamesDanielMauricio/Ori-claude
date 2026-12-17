@@ -1,4 +1,5 @@
 import {
+  adminCreateUser,
   adminResetPassword,
   adminSetPassword,
   bulkCreateUsers,
@@ -7,6 +8,7 @@ import {
   listUserEmails,
   updateUserEmail,
 } from "@ori/domain/auth";
+import { produceCategorySchema } from "@ori/domain/reference-data";
 import { emailSchema } from "@ori/shared/email";
 import { MIN_OFFICE_PASSWORD_LENGTH, passwordFitsBcrypt } from "@ori/shared/password";
 import { userRoleSchema } from "@ori/shared/roles";
@@ -63,6 +65,35 @@ export const authRouter = router({
     .mutation(async ({ input }) => {
       try {
         return await bulkCreateUsers({ rows: input.rows });
+      } catch (error) {
+        throw toTRPCError(error);
+      }
+    }),
+
+  // The Users screen's "משתמש חדש" row: one person, with the password the
+  // office typed, created on the Users screen itself as in Bubble (see
+  // packages/domain/src/auth/admin-create-user.ts). They sign in with it at
+  // once and aren't asked to change it.
+  // Allows: a signed-in backoffice user only, for any role.
+  // Protects against: anyone else creating an account, an office account for
+  // themselves above all. `backofficeProcedure` rejects them before the
+  // service-role call runs.
+  createUser: backofficeProcedure
+    .input(
+      z.object({
+        email: emailSchema,
+        displayName: z.string().trim().min(1),
+        role: userRoleSchema,
+        companyId: z.string().uuid(),
+        phoneNumber: z.string().max(50).nullable(),
+        password: z.string().min(MIN_OFFICE_PASSWORD_LENGTH).refine(passwordFitsBcrypt),
+        blockedProductVarietyIds: z.array(z.string().uuid()).max(5000),
+        productCategory: produceCategorySchema.nullable(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      try {
+        return await adminCreateUser(input);
       } catch (error) {
         throw toTRPCError(error);
       }
