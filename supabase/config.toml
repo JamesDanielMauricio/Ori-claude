@@ -285,23 +285,11 @@ max_frequency = "5s"
 # 4152127777 = "123456"
 
 # Configure logged in session timeouts.
-# Sign-in lasts 6 months from the last time the app was used (owner,
-# 2026-12-18). ALLOWS anyone who opens the app at least once in 6 months to
-# stay signed in for good: each visit renews the login, because the 1-hour
-# token above is refreshed while the app is open and every refresh restarts
-# this clock. PROTECTS AGAINST a login left on a lost or shared device staying
-# usable forever: after 6 months unused it ends, and the next person to open
-# the app there has to sign in. 4380h = 182.5 days. There is no timebox (a
-# limit counted from sign-in), so a person who keeps using the app is never
-# signed out by time.
-# This file is the local and CI stack. The hosted project has its own
-# settings (Supabase dashboard -> Authentication -> Sessions -> "Inactivity
-# timeout", in hours: 4380). Supabase offers them on the Pro plan and up.
-[auth.sessions]
+# [auth.sessions]
 # Force log out after the specified duration.
 # timebox = "24h"
 # Force log out if the user has been inactive longer than the specified duration.
-inactivity_timeout = "4380h"
+# inactivity_timeout = "8h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
 # [auth.hook.before_user_created]
