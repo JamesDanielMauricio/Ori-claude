@@ -6,6 +6,7 @@ import {
   DELIVERY_STATUS,
   failureReason,
   FINAL_FAILURE_STATUSES,
+  skipReason,
   templateLabel,
   type DeliveryStatus,
 } from "./delivery-labels";
@@ -53,6 +54,19 @@ describe("delivery labels", () => {
       headline: "לא נשלחה תוך 12 שעות",
       detail: "Green API responded 401",
     });
+  });
+
+  it("says why a skipped message was not sent: nobody to send to as the database words it, an inactive company, or its switch", () => {
+    // 0125: queued for a customer with no WhatsApp group and nobody with a phone.
+    const nobody = "אין נמען: לאף משתמש של החברה אין מספר טלפון תקין, והודעה מהסוג הזה לא נשלחת לקבוצה.";
+    expect(skipReason(nobody)).toBe(nobody);
+    // 0088's trigger.
+    expect(skipReason("Skipped: the company is inactive")).toBe("החברה לא פעילה.");
+    // The dispatcher, when the message's switch is off — and an old skip with no reason.
+    expect(skipReason('Skipped: WhatsApp was disabled for template "shop_open" when dispatch ran')).toBe("המתג של הודעה זו היה כבוי.");
+    expect(skipReason(null)).toBe("המתג של הודעה זו היה כבוי.");
+    // Anything else is shown as stored.
+    expect(skipReason("Skipped: something new")).toBe("Skipped: something new");
   });
 
   it("names the customer's private copy of a new order (0107)", () => {

@@ -23,6 +23,7 @@ import {
   failureReason,
   FINAL_FAILURES_ANCHOR,
   RECIPIENT_TYPE_LABEL,
+  skipReason,
   templateLabel,
 } from "@/lib/delivery-labels";
 import { errorMessage } from "@/lib/error-message";
@@ -47,8 +48,10 @@ import { createClient } from "@/lib/supabase/client";
 //   2. ממתינות — still going out on their own: queued, being sent, or waiting
 //      2 or 4 minutes before trying again.
 //   3. נשלחו — went out.
-//   4. לא נשלחו — WhatsApp כבוי — skipped because the switch was off; shown
-//      only when there are any.
+//   4. לא נשלחו — skipped, never sent: the switch was off, the company is
+//      inactive, or there was nobody to send to when it was queued (no
+//      WhatsApp group, no usable phone number — 0125). Each row says which.
+//      Shown only when there are any.
 // A red banner says when WhatsApp itself is not sending — a wrong token, for
 // instance — in which case messages wait without using up their tries.
 //
@@ -361,7 +364,7 @@ export default function NotificationDeliveriesPage() {
       {skipped.length > 0 && (
         <LogSection
           id="skipped"
-          title="לא נשלחו — WhatsApp כבוי"
+          title="לא נשלחו"
           count={skipped.length}
           hint={DELIVERY_STATUS.skipped.explain}
         >
@@ -371,6 +374,7 @@ export default function NotificationDeliveriesPage() {
                 <TableHead>נוצרה</TableHead>
                 <TableHead>הודעה</TableHead>
                 <TableHead>נמען</TableHead>
+                <TableHead>סיבה</TableHead>
               </tr>
             </TableHeader>
             <TableBody>
@@ -379,6 +383,11 @@ export default function NotificationDeliveriesPage() {
                   <CreatedCell row={row} />
                   <MessageCell row={row} />
                   <RecipientCell row={row} />
+                  <TableCell>
+                    <p className="max-w-sm text-sm text-ink-muted" dir="auto">
+                      {skipReason(row.last_error)}
+                    </p>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
