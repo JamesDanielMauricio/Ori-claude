@@ -267,4 +267,33 @@ test.describe("Backoffice — Users", () => {
     const { data } = await serviceClient().from("profiles").select("display_name").eq("user_id", target.userId).single();
     expect(data?.display_name).toBe(originalName);
   });
+
+  test("sets a user's password on the password page; they sign in with it", async ({ page }) => {
+    test.setTimeout(60000);
+    const { target } = await openUsersWithTwoAccounts(page);
+    const { data: profile } = await serviceClient()
+      .from("profiles")
+      .select("display_name")
+      .eq("user_id", target.userId)
+      .single();
+
+    await page.getByRole("button", { name: "שינוי סיסמה" }).click();
+    await expect(page).toHaveURL(/\/backoffice\/users\/reset$/);
+
+    // The option reads "name — company", so it is picked by the name alone.
+    await page.getByRole("combobox", { name: "משתמש", exact: true }).click();
+    await page
+      .getByRole("listbox")
+      .getByRole("option")
+      .filter({ hasText: profile!.display_name })
+      .click();
+
+    const newPassword = `Office-${randomUUID().slice(0, 8)}`;
+    await page.getByLabel("סיסמה חדשה").fill(newPassword);
+    await page.getByRole("button", { name: "שמור סיסמה" }).click();
+
+    await expect(page.getByText("נשמרה. המשתמש נותק מכל המכשירים")).toBeVisible();
+    await expect(signInTestUser(target.email, newPassword)).resolves.toBeDefined();
+    await expect(signInTestUser(target.email, target.password)).rejects.toThrow(/failed to sign in/);
+  });
 });

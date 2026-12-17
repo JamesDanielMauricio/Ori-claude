@@ -566,7 +566,7 @@ export default function UsersPage() {
             </Link>
             <Link to="/backoffice/users/reset">
               <Button type="button" variant="secondary">
-                איפוס סיסמה
+                שינוי סיסמה
               </Button>
             </Link>
           </>

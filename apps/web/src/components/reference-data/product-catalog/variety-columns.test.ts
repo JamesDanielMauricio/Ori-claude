@@ -23,3 +23,31 @@ describe("the products table's columns", () => {
     expect(keys).toEqual(["name", "priceType", "price", "overbooking", "orderCap", "highlight", "created", "code"]);
   });
 });
+
+// 2026-12-18: מוצרים שנקטפו wants its גודל column back, after the stock,
+// where it sat before. מוצרים stays without it (above).
+describe("the picked list's columns", () => {
+  const keys = buildVarietyColumns({
+    form: blankForm("F"),
+    setForm: () => undefined,
+    photo: {} as VarietyColumnsContext["photo"],
+    saving: false,
+    stockByVariety: new Map(),
+    showSizes: true,
+  }).map((column) => column.key);
+
+  it("has the stock, then גודל, then the rest", () => {
+    expect(keys).toEqual([
+      "name",
+      "stock",
+      "sizes",
+      "priceType",
+      "price",
+      "overbooking",
+      "orderCap",
+      "highlight",
+      "created",
+      "code",
+    ]);
+  });
+});

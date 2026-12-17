@@ -68,6 +68,7 @@ export function ProductCatalogScreen({
   extraLoading = false,
   emptyLabel = "אין מוצרים עדיין.",
   stockByVariety,
+  showSizes = false,
 }: {
   title: string;
   subtitle: string;
@@ -88,6 +89,9 @@ export function ProductCatalogScreen({
   // the day, shown as Bubble's "משטחים במלאי" column. Omitted on the full
   // catalog, which isn't tied to a day.
   stockByVariety?: ReadonlyMap<string, number>;
+  // מוצרים שנקטפו only: a גודל column. The full catalog has none (client,
+  // 2026-12-16); the picked list asked for it back (2026-12-18).
+  showSizes?: boolean;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -280,6 +284,7 @@ export function ProductCatalogScreen({
     photo: varietyPhoto,
     saving,
     stockByVariety,
+    showSizes,
   });
 
   // Creating a record is offered on the unfiltered catalog only. A brand-new
