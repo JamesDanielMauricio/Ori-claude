@@ -5,17 +5,17 @@
 // One run, in order:
 //   1. Who is calling? Only the service-role key (the database's call made
 //      right after a message is queued, migration 0079, and the schedule
-//      every 2 minutes, migrations 0047/0122 — the same call) and a signed-in
+//      every 2 minutes, migrations 0047/0123 — the same call) and a signed-in
 //      backoffice user (the office's instant "nudge",
 //      apps/web/src/lib/nudge-whatsapp-dispatch.ts) may start a run —
 //      checked before any setting or queue row is read.
-//   2. Claim a batch (claim_outbox_rows, migrations 0078/0122): rows no
+//   2. Claim a batch (claim_outbox_rows, migrations 0078/0123): rows no
 //      other run holds, not sent, not skipped, not expired (12-hour rule),
 //      not a final failure, and past their retry wait.
 //   3. Send each row and settle it (settle_outbox_row): sent; failed (counts
-//      a try: 2, then 4 minutes' wait, and the third is final — 0122);
+//      a try: 2, then 4 minutes' wait, and the third is final — 0123);
 //      no_recipient (it resolved to nobody: a final failure at once, with
-//      the reason, 0122); released (a WhatsApp-wide problem — no try
+//      the reason, 0123); released (a WhatsApp-wide problem — no try
 //      counted, and the run stops); skipped (its switch is off).
 //      Recipients already delivered to (sent_targets) are never sent again.
 //   4. Claim the next batch, until the queue is empty (or the time budget
@@ -81,7 +81,7 @@ export interface RunSummary {
   processed: number;
   sent: number;
   failed: number;
-  // Rows that resolved to nobody (settled no_recipient, 0122).
+  // Rows that resolved to nobody (settled no_recipient, 0123).
   noRecipient: number;
   skipped: number;
   released: number;
@@ -359,7 +359,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     // MAX_BATCHES; whatever is left goes at the next run. A row settled in
     // this run is never handed out again in it: sent, skipped and a final
     // failure are final, a failed try is due again 105 seconds at the
-    // earliest after this run took it — past the time budget (0122) — and a
+    // earliest after this run took it — past the time budget (0123) — and a
     // row whose settle failed keeps its claim for 10 minutes.
     for (let batch = 1; ; batch++) {
       let next = 0;
@@ -383,7 +383,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
             await settle(row.id, "released", summary.channelProblem);
             continue;
           }
-          // Nobody to send to is a final failure here too (0122), found
+          // Nobody to send to is a final failure here too (0123), found
           // before the preview goes out: the test phone only gets what live
           // would send. The real recipients are looked up, never messaged.
           let recipients: DispatchTarget[];
@@ -426,7 +426,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
         }
         // No WhatsApp group and nobody with a usable number (as this message
         // type routes, 0107): nothing to try again — a final failure now,
-        // with the reason, for the office to fix and send again (0122).
+        // with the reason, for the office to fix and send again (0123).
         if (targets.length === 0) {
           await settle(row.id, "no_recipient");
           continue;

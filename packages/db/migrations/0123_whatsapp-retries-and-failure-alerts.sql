@@ -1,4 +1,4 @@
--- 0122 — WhatsApp retries and failure alerts (dev brief, 2026-12-17).
+-- 0123 — WhatsApp retries and failure alerts (dev brief, 2026-12-17).
 --
 -- What changes
 --   - Three tries, not five. A failed try waits 2 minutes, the second 4 (from
@@ -57,7 +57,7 @@ as $$
 $$;
 
 comment on function public.outbox_max_attempts() is
-  'How many tries one WhatsApp message gets before it is a final failure (migration 0122: 3). Used by outbox_delivery_status, settle_outbox_row, the live-update trigger on notification_outbox and the view notification_deliveries (max_attempts).';
+  'How many tries one WhatsApp message gets before it is a final failure (migration 0123: 3). Used by outbox_delivery_status, settle_outbox_row, the live-update trigger on notification_outbox and the view notification_deliveries (max_attempts).';
 
 revoke execute on function public.outbox_max_attempts() from public, anon;
 grant execute on function public.outbox_max_attempts() to authenticated, service_role;
@@ -82,7 +82,7 @@ as $$
 $$;
 
 comment on function public.outbox_delivery_status(public.notification_outbox) is
-  'A notification_outbox row''s state: sent; skipped (switch was off); failed (a final failure: its 3 tries used, or nobody to send it to — migration 0122); expired (not delivered within 12 hours of being queued or of staff''s last "send again"); sending (a run holds a fresh claim); retrying (tried and failed, tries left); waiting (not tried yet, or handed back because of a WhatsApp-wide problem). claim_outbox_rows hands out only waiting/retrying rows that are due.';
+  'A notification_outbox row''s state: sent; skipped (switch was off); failed (a final failure: its 3 tries used, or nobody to send it to — migration 0123); expired (not delivered within 12 hours of being queued or of staff''s last "send again"); sending (a run holds a fresh claim); retrying (tried and failed, tries left); waiting (not tried yet, or handed back because of a WhatsApp-wide problem). claim_outbox_rows hands out only waiting/retrying rows that are due.';
 
 -- 3. Why a message has nobody to go to, in the office's words. It follows
 -- the same routing as resolve_outbox_dispatch (0107): a row that lists its
@@ -122,7 +122,7 @@ end;
 $$;
 
 comment on function public.outbox_no_recipient_reason(public.notification_outbox) is
-  'Why a notification_outbox row resolved to nobody (resolve_outbox_dispatch returned no target), as one Hebrew sentence for the office, by the row''s routing (outbox_routing, 0107): listed users with no usable number, no group for a group-only message, no usable number for a people-only message, or neither a group nor a usable number. Migration 0122; stored in last_error by settle_outbox_row(..., ''no_recipient'').';
+  'Why a notification_outbox row resolved to nobody (resolve_outbox_dispatch returned no target), as one Hebrew sentence for the office, by the row''s routing (outbox_routing, 0107): listed users with no usable number, no group for a group-only message, no usable number for a people-only message, or neither a group nor a usable number. Migration 0123; stored in last_error by settle_outbox_row(..., ''no_recipient'').';
 
 revoke execute on function public.outbox_no_recipient_reason(public.notification_outbox) from public, anon;
 grant execute on function public.outbox_no_recipient_reason(public.notification_outbox) to authenticated, service_role;
@@ -170,7 +170,7 @@ as $$
 $$;
 
 comment on function public.claim_outbox_rows(uuid, integer) is
-  'Hands one dispatch run (p_worker, a fresh random id per run) up to p_limit (max 100) due rows, oldest first, and marks them claimed so no other run gets them. Due = outbox_delivery_status waiting/retrying and next_attempt_at at most 15 seconds away (the 2-minute schedule''s slack, migration 0122). Rows another run is claiming at the same moment are skipped.';
+  'Hands one dispatch run (p_worker, a fresh random id per run) up to p_limit (max 100) due rows, oldest first, and marks them claimed so no other run gets them. Due = outbox_delivery_status waiting/retrying and next_attempt_at at most 15 seconds away (the 2-minute schedule''s slack, migration 0123). Rows another run is claiming at the same moment are skipped.';
 
 -- 5. Settle a claimed row.
 --   sent         — every recipient has it: stamp sent_at (also for a run
@@ -264,7 +264,7 @@ end;
 $$;
 
 comment on function public.settle_outbox_row(uuid, uuid, text, text) is
-  'Records how a claimed row ended: sent (stamps sent_at), failed (counts the try; waits 2 then 4 minutes from when the run took it; the third failure is final), no_recipient (a final failure at once, with p_detail or outbox_no_recipient_reason as the reason), released (a WhatsApp-wide problem — no try counted) or skipped (switch off — never sent). Except for sent, only the run still holding the claim can settle the row; otherwise it returns null and changes nothing. sent_targets is never touched here. Migration 0122.';
+  'Records how a claimed row ended: sent (stamps sent_at), failed (counts the try; waits 2 then 4 minutes from when the run took it; the third failure is final), no_recipient (a final failure at once, with p_detail or outbox_no_recipient_reason as the reason), released (a WhatsApp-wide problem — no try counted) or skipped (switch off — never sent). Except for sent, only the run still holding the claim can settle the row; otherwise it returns null and changes nothing. sent_targets is never touched here. Migration 0123.';
 
 comment on function public.retry_outbox_row(uuid) is
   'Backoffice-only "send again" for one unsent message: a fresh three tries (outbox_max_attempts), due now, and a new 12-hour window from this moment. Recipients already delivered to (sent_targets) are kept, so only the missing ones are sent. Refuses a message that was sent, skipped, or is being sent right now (P0007).';

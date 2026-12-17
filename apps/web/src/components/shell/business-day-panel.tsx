@@ -421,7 +421,7 @@ export function BusinessDayPanel() {
       )}
 
       {/* Shown only while a WhatsApp message has finally failed; opens the
-          WhatsApp log at those messages (0122). */}
+          WhatsApp log at those messages (0123). */}
       <WhatsAppFailuresAlert />
 
       {phase !== undefined && (

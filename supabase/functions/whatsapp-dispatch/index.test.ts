@@ -327,7 +327,7 @@ Deno.test("a switched-off template is skipped without sending", async () => {
   assertEquals(db.runs, [{ ok: null, problem: null }], "nothing was sent, so nothing is known about WhatsApp");
 });
 
-Deno.test("a row that resolves to nobody is a final failure at once (0122); one that cannot be resolved is a failed try", async () => {
+Deno.test("a row that resolves to nobody is a final failure at once (0123); one that cannot be resolved is a failed try", async () => {
   const db = new FakeDb([
     { id: "nobody", template_key: "order_reminder", sent_targets: [], targets: [] },
     { id: "missing", template_key: "order_reminder", sent_targets: [] },
@@ -662,7 +662,7 @@ Deno.test({
       assertFalse((afterLeak.last_error ?? "").includes(LIVE.WHATSAPP_LIVE_API_TOKEN), afterLeak.last_error ?? "");
       assertMatch(afterLeak.last_error ?? "", /waInstance\*\*\*/);
 
-      // 4b. The third failed try is final (0122): no further wait, and no run
+      // 4b. The third failed try is final (0123): no further wait, and no run
       //     takes it again on its own.
       await sql`update public.notification_outbox set next_attempt_at = null where id = ${failId}`;
       await (await run(busy.fetchImpl)).body?.cancel();

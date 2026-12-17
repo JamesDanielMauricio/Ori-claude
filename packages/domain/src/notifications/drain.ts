@@ -14,7 +14,7 @@ import type { NotificationChannel } from "./channel";
 // import this package and this package can't import that file, so the
 // ~50-line loop exists twice. The rules themselves — who may take a row,
 // when it is due, what a failure costs, when it is final, the 12-hour window
-// — live once, in the SQL functions of migrations 0078 and 0122, and are
+// — live once, in the SQL functions of migrations 0078 and 0123, and are
 // tested here.
 //
 // Not copied: the dev-environment preview, the caller check and the time
@@ -123,7 +123,7 @@ export async function drainNotificationOutbox(deps: DrainDeps): Promise<DrainRes
       }
 
       // Nobody to send to: a final failure at once, the database writing the
-      // reason (0122).
+      // reason (0123).
       if ((targets ?? []).length === 0) {
         await settle(row.id, "no_recipient");
         result.noRecipient += 1;

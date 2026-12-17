@@ -47,7 +47,7 @@ describe("delivery labels", () => {
       headline: "3 ניסיונות שליחה נכשלו",
       detail: "Green API responded 500",
     });
-    // A message that used 4 of the old five tries before 0122.
+    // A message that used 4 of the old five tries before 0123.
     expect(failureReason({ ...base, attempt_count: 4, status: "failed", last_error: null }).headline).toBe("4 ניסיונות שליחה נכשלו");
     expect(failureReason({ ...base, attempt_count: 0, status: "expired", last_error: "Green API responded 401" })).toEqual({
       headline: "לא נשלחה תוך 12 שעות",

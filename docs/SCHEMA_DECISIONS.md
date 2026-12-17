@@ -5,7 +5,7 @@ A running log of non-obvious decisions made about `packages/db`'s schema — the
 
 ---
 
-## 2026-12-17 (latest) — WhatsApp: three tries, a final failure the office is told about, a 2-minute schedule (`0122`)
+## 2026-12-17 (latest) — WhatsApp: three tries, a final failure the office is told about, a 2-minute schedule (`0123`)
 
 **Context.** Dev brief "WhatsApp retries and failure alerts" (2026-12-17). A failed message was
 tried five times over about 1¾ hours (waits of 2/10/30/60 minutes, `0078`), and nobody was told
@@ -32,7 +32,7 @@ seconds early, so a retry lands on the schedule tick it is due at rather than on
 seconds is also short enough that a run (100-second budget) can never take back a row it failed
 itself. "Not sent within 12 hours" (`expired`, `0078`) also counts as a final failure on the
 screen and in the sidebar: nothing sends it on its own either. Unsent rows that already used 3 or 4
-of the old five tries read as final failures from `0122` on.
+of the old five tries read as final failures from `0123` on.
 
 **Staging aid.** `WHATSAPP_FAKE_PROVIDER=on` on a project that is not live makes the dispatcher work
 the real recipients but send nothing; targets listed in `WHATSAPP_FAKE_FAIL_TARGETS` fail as
@@ -41,7 +41,7 @@ temporary errors. Ignored on live and under `forceEnv=live`.
 **How it was checked.** PGlite (PostgreSQL in WASM) with the real `0060`/`0078`/`0107` functions
 and stubs for Supabase's schemas: the waits, the final failure, the slack, every no-recipient reason,
 send again, the trigger firing on exactly the three changes, the schedule and its Vault guard, and
-a second run of `0122` (37 checks). The dispatcher's Deno tests (26, incl. 6 new). CI runs the
+a second run of `0123` (37 checks). The dispatcher's Deno tests (26, incl. 6 new). CI runs the
 domain database tests and the dispatcher against the real stack.
 
 ---

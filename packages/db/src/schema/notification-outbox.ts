@@ -62,7 +62,7 @@ export const notificationOutbox = pgTable("notification_outbox", {
   // claimedAt/claimedBy mark a row a dispatch run has taken (a claim older
   // than 10 minutes belongs to a run that died); nextAttemptAt is the wait
   // after a failed try (2, then 4 minutes; the third failure is final —
-  // migration 0122, which replaced 0078's 2/10/30/60); skippedAt marks a row whose
+  // migration 0123, which replaced 0078's 2/10/30/60); skippedAt marks a row whose
   // WhatsApp switch was off when its turn came (never sent); and
   // retryRequestedAt/By record staff's last "send again", which also restarts
   // the 12-hour automatic-sending window. A row's state is read with the SQL
