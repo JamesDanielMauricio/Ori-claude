@@ -636,7 +636,9 @@ transaction has already committed. Three things were the explicit point of this 
   **released** (a WhatsApp-wide problem —
   rejected credentials, no test phone — costs no try, stops the run, and is shown to staff via
   `notification_dispatch_status`); **skipped** (switch off — never sent, 0048's rule, now
-  `skipped_at`). Nothing older than 12 hours goes out on its own (James, 2026-11-08); staff can
+  `skipped_at`). A message that can reach nobody (no WhatsApp group and no usable phone number,
+  as its type routes) is skipped the moment it is queued, with the reason, by a trigger on the
+  queue (`0125`), as is one for an inactive company (`0088`); runs never claim skipped rows. Nothing older than 12 hours goes out on its own (James, 2026-11-08); staff can
   send it again from the "הודעות WhatsApp" screen (`retry_outbox_row`), which keeps the recipients
   already reached (`sent_targets`). The one rule for a row's state is SQL
   `outbox_delivery_status`. Errors are stripped of the Green API token before they are stored.
