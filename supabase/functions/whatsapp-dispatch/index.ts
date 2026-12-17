@@ -31,11 +31,6 @@
 // a signed-in backoffice session). Nobody else — see authorizeCaller in
 // handler.ts.
 //
-// Staging tests only: WHATSAPP_FAKE_PROVIDER=on (and optionally
-// WHATSAPP_FAKE_FAIL_TARGETS) on a project that is not live works the real
-// recipients but sends nothing — see fakeProviderFor in handler.ts. Ignored
-// on live.
-//
 // Deploy (by hand, AFTER migration 0078 has run):
 //   npx supabase functions deploy whatsapp-dispatch --project-ref <ref> --use-api
 

@@ -25,7 +25,7 @@
 // Which template, which recipients, and the message text all come from
 // Postgres (resolve_outbox_dispatch / resolve_outbox_preview), tested there.
 
-import { type GreenApiCredentials, redactSecrets, type SendResult, sendWhatsAppMessage } from "./provider.ts";
+import { type GreenApiCredentials, redactSecrets, sendWhatsAppMessage } from "./provider.ts";
 import { toWhatsAppPersonalNumber } from "./phone.ts";
 
 export interface NotificationSettingsRow {
@@ -86,16 +86,6 @@ export interface RunSummary {
   skipped: number;
   released: number;
   channelProblem: string | null;
-  // Only with the fake provider (staging tests): every send it was asked
-  // for, in order, with the target cut to its last four characters.
-  fakeSends?: FakeSend[];
-}
-
-export interface FakeSend {
-  outboxId: string;
-  target: string;
-  isGroup: boolean;
-  ok: boolean;
 }
 
 // Rows per batch (a run takes batch after batch until the queue is empty),
@@ -141,42 +131,6 @@ export function isEligible(templateKey: string, settings: NotificationSettingsRo
 export function selectWhatsAppEnv(env: (name: string) => string | undefined): "dev" | "live" {
   return env("WHATSAPP_ENV") === "live" ? "live" : "dev";
 }
-
-// The fake provider, for staging tests only (dev brief "WhatsApp retries and
-// failure alerts", 2026-12-17): with WHATSAPP_FAKE_PROVIDER=on on a project
-// that is NOT live, a run works each message's real recipients exactly as
-// live does — resolving them, skipping those reached earlier (sent_targets),
-// recording each one reached — but sends nothing to anyone: Green API is
-// never called, the dev test phone included. Every send succeeds, except to
-// a target listed in WHATSAPP_FAKE_FAIL_TARGETS (comma-separated, written as
-// the dispatcher addresses it: 9725XXXXXXXX for a person, the bare id for a
-// group), which fails as a temporary error, so it costs a try. That is what
-// lets a test watch the retries and a partly delivered message without a
-// second phone.
-//
-// SECURITY: refused on live. With WHATSAPP_ENV=live, or a forceEnv=live
-// call, these variables are ignored and messages go out for real: a stray
-// setting must never silently stop the business's real messages.
-export interface FakeProvider {
-  failTargets: Set<string>;
-}
-
-export function fakeProviderFor(env: (name: string) => string | undefined, whatsappEnv: "dev" | "live"): FakeProvider | null {
-  if (whatsappEnv !== "dev" || env("WHATSAPP_FAKE_PROVIDER") !== "on") return null;
-  const failTargets = new Set(
-    (env("WHATSAPP_FAKE_FAIL_TARGETS") ?? "")
-      .split(",")
-      .map((target) => target.trim())
-      .filter(Boolean),
-  );
-  return { failTargets };
-}
-
-export const FAKE_FAILURE = "Fake provider (staging test): this recipient is listed in WHATSAPP_FAKE_FAIL_TARGETS";
-
-// What the run reports about a target: enough to tell recipients apart, not
-// the whole number.
-const lastFour = (target: string) => `…${target.slice(-4)}`;
 
 export function credentialsFor(env: (name: string) => string | undefined, whatsappEnv: "dev" | "live"): GreenApiCredentials {
   const prefix = whatsappEnv === "live" ? "WHATSAPP_LIVE" : "WHATSAPP_DEV";
@@ -291,14 +245,8 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     const whatsappEnv = forcedEnv ?? selectWhatsAppEnv(deps.env);
     const credentials = credentialsFor(deps.env, whatsappEnv);
     const clean = (text: string) => redactSecrets(text, credentials);
-    const fake = fakeProviderFor(deps.env, whatsappEnv);
     // Server-side only: which credential pair this run used, never the values.
     log(`[whatsapp-dispatch] active credential set: WHATSAPP_${whatsappEnv.toUpperCase()}_* (${forcedEnv ? "forced via request body" : "WHATSAPP_ENV default"}); caller: ${auth.caller.kind}`);
-    if (fake) {
-      log(`[whatsapp-dispatch] fake provider ON (WHATSAPP_FAKE_PROVIDER) — real recipients, nothing sent; ${fake.failTargets.size} target(s) set to fail`);
-    } else if (deps.env("WHATSAPP_FAKE_PROVIDER") === "on") {
-      log("[whatsapp-dispatch] WHATSAPP_FAKE_PROVIDER is ignored: this run uses the live number");
-    }
 
     let settings: NotificationSettingsRow;
     let rows: ClaimedRow[];
@@ -318,7 +266,6 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
       skipped: 0,
       released: 0,
       channelProblem: null,
-      ...(fake ? { fakeSends: [] } : {}),
     };
     let delivered = false;
 
@@ -333,21 +280,11 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     };
     const send = (target: string, isGroup: boolean, body: string) =>
       sendWhatsAppMessage(deps.fetch, credentials, target, isGroup, body);
-    // A recipient's send: the fake provider's answer in a staging test,
-    // Green API otherwise.
-    const sendTo = async (rowId: string, target: string, isGroup: boolean, body: string): Promise<SendResult> => {
-      if (!fake) return await send(target, isGroup, body);
-      const ok = !fake.failTargets.has(target);
-      summary.fakeSends!.push({ outboxId: rowId, target: lastFour(target), isGroup, ok });
-      log(`[whatsapp-dispatch] fake send ${rowId} -> ${lastFour(target)}: ${ok ? "ok" : "refused"}`);
-      return ok ? { ok: true } : { ok: false, kind: "transient", error: FAKE_FAILURE };
-    };
 
     // Dev never messages a real person: every row goes, once, as a preview to
-    // the test phone in notification_settings (migrations 0045/0046) — unless
-    // the fake provider is on, which sends nothing at all.
-    const devPhone = whatsappEnv === "dev" && !fake ? toWhatsAppPersonalNumber(settings.whatsapp_dev_override_phone) : null;
-    if (whatsappEnv === "dev" && !fake) {
+    // the test phone in notification_settings (migrations 0045/0046).
+    const devPhone = whatsappEnv === "dev" ? toWhatsAppPersonalNumber(settings.whatsapp_dev_override_phone) : null;
+    if (whatsappEnv === "dev") {
       log(`[whatsapp-dispatch] dev env — every row sends a preview to the test phone (configured: ${devPhone ? "yes" : "no"})`);
     }
 
@@ -375,7 +312,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           continue;
         }
 
-        if (whatsappEnv === "dev" && !fake) {
+        if (whatsappEnv === "dev") {
           if (!devPhone) {
             summary.channelProblem = settings.whatsapp_dev_override_phone
               ? "the dev test phone (notification_settings.whatsapp_dev_override_phone) is not a phone number WhatsApp can reach — refusing to send in dev"
@@ -439,7 +376,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
         const errors: string[] = [];
         for (const { target, is_group, message } of targets) {
           if (alreadySent.has(target)) continue;
-          const result = await sendTo(row.id, target, is_group, message);
+          const result = await send(target, is_group, message);
           if (!result.ok) {
             if (result.kind === "channel") {
               summary.channelProblem = result.error;

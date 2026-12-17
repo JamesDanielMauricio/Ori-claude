@@ -377,66 +377,6 @@ Deno.test("dev: a row with nobody to send to is a final failure, and its preview
   assertEquals(db.settled.map((s) => `${s.id}:${s.outcome}`), ["nobody:no_recipient", "someone:sent"]);
 });
 
-// The fake provider (staging tests, fakeProviderFor in handler.ts).
-const FAKE = { ...DEV, WHATSAPP_FAKE_PROVIDER: "on" };
-const twoPeople = (sentTargets: string[] = []) => ({
-  id: "two",
-  template_key: "pick_reminder",
-  sent_targets: sentTargets,
-  targets: [
-    { target: "972500000001", is_group: false, message: "a" },
-    { target: "972500000002", is_group: false, message: "b" },
-  ],
-});
-
-Deno.test("fake provider: real recipients, nothing sent; a listed target fails as a temporary error and the other is recorded", async () => {
-  const db = new FakeDb([twoPeople()]).seedLookup();
-  const api = fakeGreenApi();
-  const res = await handlerWith(db, { ...FAKE, WHATSAPP_FAKE_FAIL_TARGETS: " 972500000002 ,120363000000000009" }, api.fetchImpl)(post(SERVICE_KEY));
-  const summary = await res.json();
-  assertEquals(api.sent.length, 0, "Green API is never called — not even the dev test phone");
-  assertEquals(db.delivered, [{ id: "two", target: "972500000001" }]);
-  assertEquals(db.settled.map((s) => s.outcome), ["failed"]);
-  assertMatch(db.settled[0].detail ?? "", /Fake provider/);
-  assertEquals(summary.fakeSends, [
-    { outboxId: "two", target: "…0001", isGroup: false, ok: true },
-    { outboxId: "two", target: "…0002", isGroup: false, ok: false },
-  ]);
-  assertEquals(db.runs, [{ ok: true, problem: null }]);
-});
-
-Deno.test("fake provider: 'send again' contacts only the recipient not reached yet, and needs no dev test phone", async () => {
-  // As after a final failure and "send again": 0001 is in sent_targets.
-  const db = new FakeDb([twoPeople(["972500000001"])], ALL_ON).seedLookup();
-  const res = await handlerWith(db, FAKE, fakeGreenApi().fetchImpl)(post(SERVICE_KEY));
-  const summary = await res.json();
-  assertEquals(summary.fakeSends, [{ outboxId: "two", target: "…0002", isGroup: false, ok: true }]);
-  assertEquals(db.delivered, [{ id: "two", target: "972500000002" }]);
-  assertEquals(db.settled.map((s) => s.outcome), ["sent"]);
-  assertEquals(summary.channelProblem, null);
-});
-
-Deno.test("fake provider: a row with nobody to send to is a final failure", async () => {
-  const db = new FakeDb([{ id: "nobody", template_key: "shop_open", sent_targets: [], targets: [] }]).seedLookup();
-  const res = await handlerWith(db, FAKE, fakeGreenApi().fetchImpl)(post(SERVICE_KEY));
-  const summary = await res.json();
-  assertEquals(db.settled.map((s) => s.outcome), ["no_recipient"]);
-  assertEquals(summary.fakeSends, []);
-});
-
-Deno.test("fake provider: ignored on live and under forceEnv=live — messages go out for real", async () => {
-  for (const [env, body] of [[{ ...LIVE, WHATSAPP_FAKE_PROVIDER: "on" }, undefined], [{ ...FAKE, ...LIVE, WHATSAPP_ENV: "dev" }, { forceEnv: "live" }]] as const) {
-    const db = new FakeDb([twoPeople()]).seedLookup();
-    const api = fakeGreenApi();
-    const lines: string[] = [];
-    const res = await handlerWith(db, { ...env, WHATSAPP_FAKE_FAIL_TARGETS: "972500000002" }, api.fetchImpl, { log: (l) => lines.push(l) })(post(SERVICE_KEY, body));
-    const summary = await res.json();
-    assertEquals(api.sent.map((s) => s.chatId), ["972500000001@c.us", "972500000002@c.us"]);
-    assertEquals(summary.fakeSends, undefined);
-    assert(lines.some((l) => l.includes("WHATSAPP_FAKE_PROVIDER is ignored")));
-  }
-});
-
 Deno.test("the time budget: rows not started in time are handed back for the next run", async () => {
   let t = 0;
   const rows = Array.from({ length: 3 }, (_, i) => ({ id: `r${i}`, template_key: "order_reminder", sent_targets: [] as string[], targets: [{ target: `97250000000${i}`, is_group: false, message: "x" }] }));
