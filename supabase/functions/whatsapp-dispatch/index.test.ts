@@ -327,25 +327,31 @@ Deno.test("a switched-off template is skipped without sending", async () => {
   assertEquals(db.runs, [{ ok: null, problem: null }], "nothing was sent, so nothing is known about WhatsApp");
 });
 
-Deno.test("a row that resolves to nobody is closed as sent; one that cannot be resolved is a failed try", async () => {
+Deno.test("a row that resolves to nobody is a final failure at once (0124); one that cannot be resolved is a failed try", async () => {
   const db = new FakeDb([
     { id: "nobody", template_key: "order_reminder", sent_targets: [], targets: [] },
     { id: "missing", template_key: "order_reminder", sent_targets: [] },
   ]).seedLookup();
-  await (await handlerWith(db, LIVE, fakeGreenApi().fetchImpl)(post(SERVICE_KEY))).body?.cancel();
-  assertEquals(db.settled.map((s) => `${s.id}:${s.outcome}`), ["nobody:sent", "missing:failed"]);
+  const api = fakeGreenApi();
+  const res = await handlerWith(db, LIVE, api.fetchImpl)(post(SERVICE_KEY));
+  const summary = await res.json();
+  assertEquals(api.sent.length, 0);
+  // The reason is the database's to write (outbox_no_recipient_reason).
+  assertEquals(db.settled.map((s) => `${s.id}:${s.outcome}:${s.detail}`), ["nobody:no_recipient:null", "missing:failed:NOT_FOUND: missing"]);
+  assertEquals([summary.sent, summary.noRecipient, summary.failed], [0, 1, 1]);
 });
 
 Deno.test("dev: every row goes once to the test phone (tidied); no test phone = a WhatsApp-wide problem", async () => {
   const rows = () => [
     { id: "r1", template_key: "order_reminder", sent_targets: [], targets: [{ target: "972599999999", is_group: false, message: "real" }], preview: "תצוגה 1" },
-    { id: "r2", template_key: "order_reminder", sent_targets: [], preview: "תצוגה 2" },
+    { id: "r2", template_key: "order_reminder", sent_targets: [], targets: [{ target: "120363000000000009", is_group: true, message: "real" }], preview: "תצוגה 2" },
   ];
   const db = new FakeDb(rows(), { ...ALL_ON, whatsapp_dev_override_phone: "+972 50-111 2222" }).seedLookup();
   const api = fakeGreenApi();
   await (await handlerWith(db, DEV, api.fetchImpl)(post(SERVICE_KEY))).body?.cancel();
   assertEquals(api.sent.map((s) => [s.chatId, s.message]), [["972501112222@c.us", "תצוגה 1"], ["972501112222@c.us", "תצוגה 2"]]);
-  assertFalse(db.calls.some((c) => c.startsWith("resolve")), "dev never resolves real recipients");
+  assertEquals(db.delivered, [], "dev looks the real recipients up, but never records or messages them");
+  assertEquals(db.settled.map((s) => s.outcome), ["sent", "sent"]);
   assertMatch(api.sent[0].url, /waInstance7103000002\//);
 
   const noPhone = new FakeDb(rows(), ALL_ON).seedLookup();
@@ -355,6 +361,20 @@ Deno.test("dev: every row goes once to the test phone (tidied); no test phone = 
   assertEquals(api2.sent.length, 0);
   assertEquals(noPhone.settled.map((s) => s.outcome), ["released", "released"]);
   assertMatch(summary.channelProblem, /not set/);
+});
+
+Deno.test("dev: a row with nobody to send to is a final failure, and its preview is not sent", async () => {
+  const db = new FakeDb(
+    [
+      { id: "nobody", template_key: "order_reminder", sent_targets: [], targets: [], preview: "לא אמורה לצאת" },
+      { id: "someone", template_key: "order_reminder", sent_targets: [], targets: [{ target: "972599999999", is_group: false, message: "real" }], preview: "תצוגה" },
+    ],
+    { ...ALL_ON, whatsapp_dev_override_phone: "0501112222" },
+  ).seedLookup();
+  const api = fakeGreenApi();
+  await (await handlerWith(db, DEV, api.fetchImpl)(post(SERVICE_KEY))).body?.cancel();
+  assertEquals(api.sent.map((s) => s.message), ["תצוגה"]);
+  assertEquals(db.settled.map((s) => `${s.id}:${s.outcome}`), ["nobody:no_recipient", "someone:sent"]);
 });
 
 Deno.test("the time budget: rows not started in time are handed back for the next run", async () => {
@@ -581,6 +601,28 @@ Deno.test({
       assertEquals(afterLeak.attempt_count, 2);
       assertFalse((afterLeak.last_error ?? "").includes(LIVE.WHATSAPP_LIVE_API_TOKEN), afterLeak.last_error ?? "");
       assertMatch(afterLeak.last_error ?? "", /waInstance\*\*\*/);
+
+      // 4b. The third failed try is final (0124): no further wait, and no run
+      //     takes it again on its own.
+      await sql`update public.notification_outbox set next_attempt_at = null where id = ${failId}`;
+      await (await run(busy.fetchImpl)).body?.cancel();
+      const afterThird = await row(failId);
+      assertEquals([afterThird.attempt_count, afterThird.next_attempt_at, afterThird.sent_at], [3, null, null]);
+      const later = fakeGreenApi();
+      await (await run(later.fetchImpl)).body?.cancel();
+      assertEquals(later.sent.filter((s) => s.chatId.startsWith(`it-${tag}-fail`)).length, 0, "a final failure waits for 'send again'");
+
+      // 4c. Nobody to send to (no group, no user): a final failure at once,
+      //     with the database's reason, and nothing sent.
+      const [nobody] = await sql<{ id: string }[]>`
+        insert into public.companies (name, type) values (${`IT ${tag} nobody`}, 'customer') returning id`;
+      companyIds.push(nobody.id);
+      const nobodyId = await queue(nobody.id);
+      const none = fakeGreenApi();
+      await (await run(none.fetchImpl)).body?.cancel();
+      const afterNobody = await row(nobodyId);
+      assertEquals([afterNobody.attempt_count, afterNobody.sent_at, afterNobody.claimed_at], [3, null, null]);
+      assertMatch(afterNobody.last_error ?? "", /^אין נמען/);
 
       // 5. More than one batch queued at once (a busy day close): one run
       //    sends them all, each once.

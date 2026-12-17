@@ -4,17 +4,19 @@
 //
 // One run, in order:
 //   1. Who is calling? Only the service-role key (the database's call made
-//      right after a message is queued, migration 0079, and the 10-minute
-//      safety-net schedule, migration 0047 — the same call) and a signed-in
+//      right after a message is queued, migration 0079, and the schedule
+//      every 2 minutes, migrations 0047/0124 — the same call) and a signed-in
 //      backoffice user (the office's instant "nudge",
 //      apps/web/src/lib/nudge-whatsapp-dispatch.ts) may start a run —
 //      checked before any setting or queue row is read.
-//   2. Claim a batch (claim_outbox_rows, migration 0078): rows no other run
-//      holds, not sent, not skipped, not expired (12-hour rule), and past
-//      their retry wait.
+//   2. Claim a batch (claim_outbox_rows, migrations 0078/0124): rows no
+//      other run holds, not sent, not skipped, not expired (12-hour rule),
+//      not a final failure, and past their retry wait.
 //   3. Send each row and settle it (settle_outbox_row): sent; failed (counts
-//      a try, waits before the next); released (a WhatsApp-wide problem —
-//      no try counted, and the run stops); skipped (its switch is off).
+//      a try: 2, then 4 minutes' wait, and the third is final — 0124);
+//      no_recipient (it resolved to nobody: a final failure at once, with
+//      the reason, 0124); released (a WhatsApp-wide problem — no try
+//      counted, and the run stops); skipped (its switch is off).
 //      Recipients already delivered to (sent_targets) are never sent again.
 //   4. Claim the next batch, until the queue is empty (or the time budget
 //      or MAX_BATCHES is reached).
@@ -48,7 +50,7 @@ export interface DispatchTarget {
   message: string;
 }
 
-export type Outcome = "sent" | "failed" | "released" | "skipped";
+export type Outcome = "sent" | "failed" | "no_recipient" | "released" | "skipped";
 
 // What the dispatcher needs from the database. index.ts implements it with
 // the service-role Supabase client; every method throws on a database error.
@@ -79,6 +81,8 @@ export interface RunSummary {
   processed: number;
   sent: number;
   failed: number;
+  // Rows that resolved to nobody (settled no_recipient, 0124).
+  noRecipient: number;
   skipped: number;
   released: number;
   channelProblem: string | null;
@@ -254,7 +258,15 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
       return Response.json({ error: clean(messageOf(error)) }, { status: 500, headers: CORS_HEADERS });
     }
 
-    const summary: RunSummary = { processed: rows.length, sent: 0, failed: 0, skipped: 0, released: 0, channelProblem: null };
+    const summary: RunSummary = {
+      processed: rows.length,
+      sent: 0,
+      failed: 0,
+      noRecipient: 0,
+      skipped: 0,
+      released: 0,
+      channelProblem: null,
+    };
     let delivered = false;
 
     const settle = async (rowId: string, outcome: Outcome, detail: string | null = null) => {
@@ -264,7 +276,7 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
         // The claim expires in 10 minutes and the row is worked again then.
         log(`[whatsapp-dispatch] could not settle ${rowId} as ${outcome}: ${clean(messageOf(error))}`);
       }
-      summary[outcome] += 1;
+      summary[outcome === "no_recipient" ? "noRecipient" : outcome] += 1;
     };
     const send = (target: string, isGroup: boolean, body: string) =>
       sendWhatsAppMessage(deps.fetch, credentials, target, isGroup, body);
@@ -282,9 +294,10 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
     // busy day close can queue more than one batch at once). It stops early
     // only at a WhatsApp-wide problem, at the time budget or after
     // MAX_BATCHES; whatever is left goes at the next run. A row settled in
-    // this run is never handed out again in it: sent and skipped are final, a
-    // failed try waits at least 2 minutes (0078), and a row whose settle
-    // failed keeps its claim for 10 minutes.
+    // this run is never handed out again in it: sent, skipped and a final
+    // failure are final, a failed try is due again 105 seconds at the
+    // earliest after this run took it — past the time budget (0124) — and a
+    // row whose settle failed keeps its claim for 10 minutes.
     for (let batch = 1; ; batch++) {
       let next = 0;
       for (; next < rows.length; next++) {
@@ -305,6 +318,20 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
               ? "the dev test phone (notification_settings.whatsapp_dev_override_phone) is not a phone number WhatsApp can reach — refusing to send in dev"
               : "the dev test phone (notification_settings.whatsapp_dev_override_phone) is not set — refusing to send in dev";
             await settle(row.id, "released", summary.channelProblem);
+            continue;
+          }
+          // Nobody to send to is a final failure here too (0124), found
+          // before the preview goes out: the test phone only gets what live
+          // would send. The real recipients are looked up, never messaged.
+          let recipients: DispatchTarget[];
+          try {
+            recipients = await deps.db.resolve(row.id);
+          } catch (error) {
+            await settle(row.id, "failed", messageOf(error));
+            continue;
+          }
+          if (recipients.length === 0) {
+            await settle(row.id, "no_recipient");
             continue;
           }
           let preview: string;
@@ -332,6 +359,13 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           targets = await deps.db.resolve(row.id);
         } catch (error) {
           await settle(row.id, "failed", messageOf(error));
+          continue;
+        }
+        // No WhatsApp group and nobody with a usable number (as this message
+        // type routes, 0107): nothing to try again — a final failure now,
+        // with the reason, for the office to fix and send again (0124).
+        if (targets.length === 0) {
+          await settle(row.id, "no_recipient");
           continue;
         }
 
@@ -366,8 +400,8 @@ export function createDispatchHandler(deps: HandlerDeps): (req: Request) => Prom
           await settle(row.id, "released", summary.channelProblem);
         } else if (errors.length === 0) {
           // Judged once, after the loop: "nothing failed" — also true for a row
-          // whose recipients were all reached earlier, and for one that resolved
-          // to nobody (no group id and no usable phone number on file).
+          // whose recipients were all reached earlier. (One that resolved to
+          // nobody was settled above.)
           await settle(row.id, "sent");
         } else {
           await settle(row.id, "failed", errors.join("; "));
