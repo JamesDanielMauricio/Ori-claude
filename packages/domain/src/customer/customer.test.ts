@@ -1444,7 +1444,7 @@ describe("customer ordering module", () => {
       getOrderProductLine((await getDailyOrderForCustomer(day.id, customer.companyId))!.id, grower.varietyId);
 
     expect((await send(2)).error).toBeNull();
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await admin.client.rpc("close_shop", { p_trading_day_id: day.id })).error).toBeNull();
 
     // The shop is closed: the customer's own change is refused and nothing moves.
     const refused = await send(3);
@@ -1487,7 +1487,7 @@ describe("customer ordering module", () => {
     expect(await storedComment()).toBeNull();
 
     expect((await send("לפני הסגירה")).error).toBeNull();
-    expect((await admin.client.rpc("close_shop")).error).toBeNull();
+    expect((await admin.client.rpc("close_shop", { p_trading_day_id: day.id })).error).toBeNull();
     const refused = await send("אחרי הסגירה");
     expect(refused.error?.code).toBe(CUSTOMER_ERROR_CODES.INVALID_STATE);
     expect(await storedComment()).toBe("לפני הסגירה");
@@ -2231,7 +2231,7 @@ describe("customer ordering module", () => {
       // The shop has closed: their order can no longer change, so no names —
       // and no error, for a screen still open at that moment. Staff, who may
       // still change the order, are unaffected.
-      expect((await admin.client.rpc("close_shop")).error).toBeNull();
+      expect((await admin.client.rpc("close_shop", { p_trading_day_id: day.id })).error).toBeNull();
       expect(await namesFor(client)).toEqual([]);
       expect(await namesFor(admin.client, customer.companyId)).toEqual(names);
 

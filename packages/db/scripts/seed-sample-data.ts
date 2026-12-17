@@ -371,7 +371,7 @@ async function main() {
   await rpc(client, "submit_pick", { p_daily_pick_id: pickG2.id });
   await rpc(client, "submit_pick", { p_daily_pick_id: pickG3.id });
 
-  await rpc(client, "open_shop", { p_can_see_prices: true });
+  await rpc(client, "open_shop", { p_trading_day_id: CYCLE_A_DAY_ID, p_can_see_prices: true });
 
   const orderC5 = await fetchOne<{ id: string }>(client, "daily_orders", {
     trading_day_id: CYCLE_A_DAY_ID,
@@ -413,7 +413,7 @@ async function main() {
   await arrange(client, g3Melon.id, c3MelonOrder, 4);
   console.log("  created arrangement_records (Customer 03's melon line deliberately under-arranged: 6 ordered, 4 arranged)");
 
-  await rpc(client, "close_shop", {});
+  await rpc(client, "close_shop", { p_trading_day_id: CYCLE_A_DAY_ID });
   await rpc(client, "close_arrangement", { p_trading_day_id: CYCLE_A_DAY_ID });
   console.log(`  cycle A day ${CYCLE_A_DAY_ID} closed (shop_closed -> closed)`);
   summary.cycleADayId = CYCLE_A_DAY_ID;
@@ -468,7 +468,7 @@ async function main() {
   await rpc(client, "submit_pick", { p_daily_pick_id: pickG2b.id });
   console.log("  Grower 03's cycle-B pick left in draft (in-progress grower workflow)");
 
-  await rpc(client, "open_shop", { p_can_see_prices: true });
+  await rpc(client, "open_shop", { p_trading_day_id: dayB.id, p_can_see_prices: true });
 
   await submitOrder(client, dayB.id, CUSTOMER_02, [{ varietyId: tomatoCluster.id, pallets: 4 }]);
   console.log("  Customer 02 submitted (\"נשלח\"); Customer 01 left as an untouched open draft (\"חדש\")");

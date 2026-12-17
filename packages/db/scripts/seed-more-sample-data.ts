@@ -228,7 +228,7 @@ async function main() {
   await arrange(client, STALE_DAY_PICKS.g3.melon, c09Melon, 1);
   console.log("  arranged every line (Customer 07's cabbage line deliberately short: 2 ordered, 1 arranged)");
 
-  await rpc(client, "close_shop", {});
+  await rpc(client, "close_shop", { p_trading_day_id: STALE_DAY_ID });
   await rpc(client, "close_arrangement", { p_trading_day_id: STALE_DAY_ID });
   console.log(`  ${STALE_DAY_ID} (2026-08-20) closed`);
 
@@ -259,7 +259,7 @@ async function main() {
   await rpc(client, "send_pick_reminder", { p_daily_pick_id: pickG3.id });
   console.log("  Grower 01/02 picks submitted (25/20 and 22/18 pallets); Grower 03 still picking (draft, reminded)");
 
-  await rpc(client, "open_shop", { p_can_see_prices: true });
+  await rpc(client, "open_shop", { p_trading_day_id: today.id, p_can_see_prices: true });
 
   // תמר (tamar) is deliberately driven to exactly sold out: 6+5+4+5 = 20
   // ordered against 20 picked, so is_orderable flips to false — the one

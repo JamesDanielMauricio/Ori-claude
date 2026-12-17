@@ -97,7 +97,7 @@ test.describe("Customer — order + history", () => {
 
     const openShop = await adminClient.rpc(
       "open_shop",
-      toOpenShopRpcArgs(openShopInputSchema.parse({ canSeePrices: true })),
+      toOpenShopRpcArgs(openShopInputSchema.parse({ tradingDayId: dayId, canSeePrices: true })),
     );
     if (openShop.error) throw openShop.error;
 
