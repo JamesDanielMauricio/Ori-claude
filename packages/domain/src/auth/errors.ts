@@ -63,3 +63,21 @@ export class EmailInUseError extends Error {
     this.name = "EmailInUseError";
   }
 }
+
+// A new user's company isn't of their role's type (a grower in a customer
+// company, say), or no longer exists. Nothing was created.
+export class CompanyNotForRoleError extends Error {
+  constructor() {
+    super("The company does not fit the user's role.");
+    this.name = "CompanyNotForRoleError";
+  }
+}
+
+// A new user's phone number is neither Israeli nor a foreign number with its
+// country code (@ori/shared/phone). Nothing was created.
+export class InvalidPhoneNumberError extends Error {
+  constructor() {
+    super("The phone number is not valid.");
+    this.name = "InvalidPhoneNumberError";
+  }
+}

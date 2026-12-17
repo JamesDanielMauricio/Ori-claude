@@ -1,10 +1,14 @@
 import {
+  CompanyNotForRoleError,
+  EmailInUseError,
+  InvalidPhoneNumberError,
   OwnPasswordError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
   type RecoveryLinkUndeliverableReason,
 } from "@ori/domain/auth";
+import { INVALID_PHONE_MESSAGE } from "@ori/shared/phone";
 import { TRPCError } from "@trpc/server";
 import { describe, expect, it } from "vitest";
 
@@ -42,6 +46,21 @@ describe("toTRPCError", () => {
     const own = toTRPCError(new OwnPasswordError());
     expect(own.code).toBe("BAD_REQUEST");
     expect(own.message).toContain("החשבון שלך");
+  });
+
+  it("refuses a new user's company of another type, or bad phone, as BAD_REQUEST in Hebrew", () => {
+    const company = toTRPCError(new CompanyNotForRoleError());
+    expect(company.code).toBe("BAD_REQUEST");
+    expect(company.message).toBe("יש לבחור חברה שמתאימה לתפקיד.");
+    const phone = toTRPCError(new InvalidPhoneNumberError());
+    expect(phone.code).toBe("BAD_REQUEST");
+    expect(phone.message).toBe(INVALID_PHONE_MESSAGE);
+  });
+
+  it("maps an email another account has to CONFLICT in Hebrew", () => {
+    const mapped = toTRPCError(new EmailInUseError());
+    expect(mapped.code).toBe("CONFLICT");
+    expect(mapped.message).toBe("כתובת האימייל כבר רשומה למשתמש אחר.");
   });
 
   it("maps a missing user to NOT_FOUND in Hebrew", () => {

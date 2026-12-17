@@ -188,8 +188,14 @@ here.
 - [ ] On the same page (Users → "שינוי סיסמה"), "קביעת סיסמה חדשה": typing a password of at least 4
       characters (e.g. the last 4 digits of their phone) for the chosen user and pressing "שמור סיסמה"
       confirms it was saved. The user signs in with it straight away — no forced change at sign-in,
-      even if they were marked סיסמה זמנית — the old password no longer works, and every device they
+      even if they were marked "ממתין לשינוי" — the old password no longer works, and every device they
       were signed in on is signed out. Works with WhatsApp switched off.
+- [ ] Users → "משתמש חדש" opens a new row at the top of the table. Choosing a תפקיד narrows the
+      חברה list to that role's companies (מגדל → grower companies only, לקוח → customer companies
+      only); before a role is chosen the list is locked. With a name, email, password of at least 4
+      characters, role and company filled in, "שמור" creates the user, who signs in straight away
+      with that email and password (no forced change). An email another user already has is refused
+      and nothing is created. Automated: `apps/web/e2e/reference-data-users.spec.ts`.
 
 ## 6. The Full Daily Lifecycle (`reference/prd/daily-trading-lifecycle.md`, `lifecycle-invariants.md`)
 

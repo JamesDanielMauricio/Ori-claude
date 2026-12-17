@@ -1,11 +1,14 @@
 import {
+  CompanyNotForRoleError,
   EmailInUseError,
+  InvalidPhoneNumberError,
   OwnPasswordError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
   type RecoveryLinkUndeliverableReason,
 } from "@ori/domain/auth";
+import { INVALID_PHONE_MESSAGE } from "@ori/shared/phone";
 import { TRPCError } from "@trpc/server";
 
 // What the admin reads when a reset is refused. Every one of these is
@@ -64,6 +67,19 @@ export function toTRPCError(error: unknown): TRPCError {
         "לא ניתן לשנות כאן את הסיסמה של החשבון שלך. לשינוי הסיסמה שלך השתמש במסך קביעת הסיסמה.",
       cause: error,
     });
+  }
+  // A new user on the Users screen, refused before anything was created. The
+  // screen checks both first, so these are for a request that skipped it (or
+  // a company deleted meanwhile).
+  if (error instanceof CompanyNotForRoleError) {
+    return new TRPCError({
+      code: "BAD_REQUEST",
+      message: "יש לבחור חברה שמתאימה לתפקיד.",
+      cause: error,
+    });
+  }
+  if (error instanceof InvalidPhoneNumberError) {
+    return new TRPCError({ code: "BAD_REQUEST", message: INVALID_PHONE_MESSAGE, cause: error });
   }
   if (error instanceof TRPCError) {
     return error;

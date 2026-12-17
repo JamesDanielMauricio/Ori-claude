@@ -1,4 +1,5 @@
 import { saveUserInputSchema, toSaveUserRpcArgs } from "@ori/domain/reference-data";
+import { MAX_PASSWORD_BYTES, MIN_OFFICE_PASSWORD_LENGTH } from "@ori/shared/password";
 import type { UserRole } from "@ori/shared/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -18,6 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 import { planEmailChange } from "@/lib/email-input";
 import { errorMessage } from "@/lib/error-message";
 import { hasChanges } from "@/lib/has-changes";
+import { newUserInput } from "@/lib/new-user-input";
 import { mergeOnError, optimisticUpdate } from "@/lib/optimistic-mutation";
 import { phoneForDisplay, phoneToSave } from "@/lib/phone-to-save";
 import {
@@ -41,6 +43,17 @@ const ROLE_LABEL: Record<UserRole, string> = {
 
 const CREATED_AT_FORMAT = new Intl.DateTimeFormat("he-IL", { dateStyle: "short" });
 
+// The id of the "משתמש חדש" row while it is open: a draft prepended to the
+// table, so RecordTable's "is this row being edited" check (it compares ids)
+// needs no create mode of its own. The same pattern as growers.tsx.
+const NEW_ROW_ID = "__new__";
+
+// The link to the bulk-import page (ייבוא משתמשים), hidden 2026-12-18: users
+// are added on this screen's own "משתמש חדש" row now, as in Bubble (owner).
+// The page itself is still there, at /backoffice/users/import. See
+// docs/HIDDEN_FEATURES.md.
+const SHOW_USER_IMPORT = false;
+
 interface FormState {
   displayName: string;
   // The login address, as typed. It lives in Auth, not in profiles, so it is
@@ -48,13 +61,19 @@ interface FormState {
   // the box then shows the saved address from the emails query, which may
   // arrive late or fail, and editing must not depend on it.
   email: string | null;
-  role: UserRole;
+  // Empty only on the "משתמש חדש" row until a role is chosen: the company
+  // list follows the role, so it waits for one.
+  role: UserRole | "";
   companyId: string;
   phoneNumber: string;
   blockedProductVarietyIds: Set<string>;
   // A customer user's category (migration 0090). No category and "both"
   // both mean everything, so a user with none is shown — and saved — as both.
   productCategory: ProduceCategory;
+  // The new user's password, typed by the office on the "משתמש חדש" row.
+  // Always empty on an existing user's row: theirs is changed on the
+  // password page (users-reset.tsx).
+  password: string;
 }
 
 // The phone as stored before this save, taken when שמור is pressed: by the
@@ -72,15 +91,58 @@ function toFormState(row: ProfileRow, blocked: string[], email: string | null = 
     phoneNumber: row.phone_number ?? "",
     blockedProductVarietyIds: new Set(blocked),
     productCategory: row.product_category ?? "both",
+    password: "",
   };
 }
 
-// The Users management screen — view/edit + the per-user product
-// blacklist. Creation stays the existing bulk-import flow (a `profiles`
-// row with no matching `auth.users` identity would be an orphan — see
-// packages/domain/src/auth/bulk-create-users.ts); this screen only edits
-// an already-provisioned account and deletes one (via the service-role
-// Admin API, not a plain RLS-scoped delete — see
+function blankForm(): FormState {
+  return {
+    displayName: "",
+    email: "",
+    role: "",
+    companyId: "",
+    phoneNumber: "",
+    blockedProductVarietyIds: new Set(),
+    productCategory: "both",
+    password: "",
+  };
+}
+
+// The "משתמש חדש" row. Every column the office fills has an input in it; the
+// one that doesn't (נוצר) reads from this.
+function blankRow(): ProfileRow {
+  return {
+    user_id: NEW_ROW_ID,
+    display_name: "",
+    role: "customer",
+    company_id: "",
+    phone_number: null,
+    must_change_password: false,
+    created_at: "",
+    companies: null,
+    product_category: null,
+  };
+}
+
+// Whether the user is still on a temporary password: set by the import and
+// WhatsApp-reset flows, cleared by their own password change.
+function passwordStatus(row: ProfileRow) {
+  return row.must_change_password ? (
+    <StatusPill tone="warning" dot>
+      ממתין לשינוי
+    </StatusPill>
+  ) : (
+    <span className="text-sm text-ink-subtle">—</span>
+  );
+}
+
+// The Users management screen — add, view/edit, delete, and the per-user
+// product blacklist. A new user is added on the table's own "משתמש חדש" row,
+// as in Bubble (owner, 2026-12-18), with a password the office types: one API
+// call creates the login and the profile together, because a `profiles` row
+// with no matching `auth.users` identity would be an orphan (see
+// packages/domain/src/auth/admin-create-user.ts). Deleting goes through the
+// service-role Admin API too, not a plain RLS-scoped delete (see
 // packages/domain/src/auth/delete-user.ts).
 export default function UsersPage() {
   const supabase = createClient();
@@ -88,9 +150,8 @@ export default function UsersPage() {
   const { showToast } = useToast();
   const { user, refreshProfile } = useAuth();
 
-  // Which row (by user_id) is being edited inline right now — this screen
-  // has no "new record" draft (see the header comment), so this is always
-  // either an existing user's id or null.
+  // Which row (by user_id) is being edited inline right now — NEW_ROW_ID for
+  // the "משתמש חדש" row, an existing user's id, or null.
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -127,6 +188,7 @@ export default function UsersPage() {
     labelById: varietyLabelById,
   } = useCatalogOptions();
 
+  const isNew = editingId === NEW_ROW_ID;
   const selected = usersQuery.data?.find((row) => row.user_id === editingId) ?? null;
   // The role and company the edited user is saved with — the one pairing the
   // company list keeps on offer even when it doesn't follow the rule
@@ -156,7 +218,8 @@ export default function UsersPage() {
           ? {
               ...row,
               display_name: form.displayName,
-              role: form.role,
+              // Never empty here: only the new user's row starts without a role.
+              role: form.role || row.role,
               company_id: form.companyId,
               phone_number: phoneForDisplay(form.phoneNumber),
               // What the save sends: a customer's chosen category; anyone
@@ -273,6 +336,30 @@ export default function UsersPage() {
     },
   });
 
+  // The "משתמש חדש" row's save: one call creates the login, sets the password
+  // the office typed and adds the profile (auth.createUser). Not optimistic,
+  // like a new grower: the row appears once the server has made it. A refusal
+  // leaves the row open as typed, to be corrected and saved again.
+  const createUser = trpc.auth.createUser.useMutation();
+  const createMutation = useMutation({
+    mutationFn: async () => {
+      if (!form) throw new Error("No user selected");
+      return createUser.mutateAsync(newUserInput(form));
+    },
+    onSuccess: (created) => {
+      showToast(`המשתמש נוצר. אפשר להיכנס עם ${created.email} והסיסמה שהוזנה.`, "success");
+      setEditingId(null);
+      setForm(null);
+      void queryClient.invalidateQueries({ queryKey: usersQueryKey });
+      void queryClient.invalidateQueries({ queryKey: blockedQueryKey });
+      void trpcUtils.auth.listUserEmails.invalidate();
+      invalidateProfileReaders();
+    },
+    onError: (error: { message?: string }) => {
+      showToast(`יצירת המשתמש נכשלה: ${errorMessage(error)}`, "error");
+    },
+  });
+
   const deleteOptimistic = optimisticUpdate<ProfileRow[], { targetUserId: string }>(
     queryClient,
     usersQueryKey,
@@ -300,15 +387,22 @@ export default function UsersPage() {
     setForm(toFormState(row, blockedQuery.data?.get(row.user_id) ?? []));
   }
 
+  function handleNew() {
+    setEditingId(NEW_ROW_ID);
+    setForm(blankForm());
+  }
+
   function handleCancel() {
     setEditingId(null);
     setForm(null);
   }
 
-  const baselineForm = selected
-    ? // The email is compared separately below, so it is copied from the form here.
-      toFormState(selected, blockedQuery.data?.get(selected.user_id) ?? [], form?.email ?? null)
-    : null;
+  const baselineForm = isNew
+    ? blankForm()
+    : selected
+      ? // The email is compared separately below, so it is copied from the form here.
+        toFormState(selected, blockedQuery.data?.get(selected.user_id) ?? [], form?.email ?? null)
+      : null;
   // A late-arriving email list cannot flip this: the box only counts as changed
   // when the user typed an address that differs from a KNOWN saved one.
   const emailEdited =
@@ -318,6 +412,10 @@ export default function UsersPage() {
 
   function handleSave() {
     setSaving(true);
+    if (isNew) {
+      createMutation.mutate(undefined, { onSettled: () => setSaving(false) });
+      return;
+    }
     saveMutation.mutate(
       { storedPhone: selected?.phone_number ?? null },
       { onSettled: () => setSaving(false) },
@@ -335,9 +433,13 @@ export default function UsersPage() {
   }
 
   const columns: RecordTableColumn<ProfileRow>[] = [
+    // The columns a new user's row needs filled in can't be hidden with the
+    // column picker (alwaysVisible): a hidden one would leave the office
+    // with a refusal and no box to fix it in.
     {
       key: "name",
       label: "שם תצוגה",
+      alwaysVisible: true,
       render: (row) => <span className="font-medium text-ink">{row.display_name}</span>,
       renderEdit: () => {
         if (!form) return null;
@@ -358,6 +460,7 @@ export default function UsersPage() {
     {
       key: "email",
       label: "אימייל",
+      alwaysVisible: true,
       // The login identity is an Auth record, not a profile field, so it is
       // changed through its own API call (auth.updateUserEmail), not
       // save_user. That call runs first in the save: an address another user
@@ -366,6 +469,20 @@ export default function UsersPage() {
       render: (row) => emailsQuery.data?.[row.user_id] ?? "—",
       renderEdit: () => {
         if (!form) return null;
+        // A new user has no saved address to wait for.
+        if (isNew) {
+          return (
+            <input
+              type="email"
+              dir="ltr"
+              aria-label="אימייל"
+              autoComplete="off"
+              className={`${inputClassName} ${EDIT_WIDTH}`}
+              value={form.email ?? ""}
+              onChange={(event) => setForm((current) => current && { ...current, email: event.target.value })}
+            />
+          );
+        }
         // Until the saved address is known the box is locked: the rest of the
         // edit still saves without it. Once it arrives it shows the address
         // (form.email stays null until the user types, so nothing is overwritten).
@@ -385,8 +502,40 @@ export default function UsersPage() {
       },
     },
     {
+      key: "password",
+      label: "סיסמה",
+      alwaysVisible: true,
+      // Typed by the office on the "משתמש חדש" row: the person signs in with
+      // it at once and isn't asked to change it. Anyone else's password is
+      // changed on the password page (שינוי סיסמה), so their row only shows
+      // whether they are still on a temporary one.
+      render: passwordStatus,
+      renderEdit: (row) => {
+        if (!form || !isNew) return passwordStatus(row);
+        return (
+          <input
+            type="text"
+            dir="ltr"
+            aria-label="סיסמה"
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={MAX_PASSWORD_BYTES}
+            placeholder={`לפחות ${MIN_OFFICE_PASSWORD_LENGTH} תווים`}
+            className={`${inputClassName} ${EDIT_WIDTH}`}
+            value={form.password}
+            onChange={(event) =>
+              setForm((current) => current && { ...current, password: event.target.value })
+            }
+          />
+        );
+      },
+    },
+    {
       key: "role",
       label: "תפקיד",
+      alwaysVisible: true,
       render: (row) => <StatusPill tone="neutral">{ROLE_LABEL[row.role]}</StatusPill>,
       renderEdit: () => {
         if (!form) return null;
@@ -397,7 +546,7 @@ export default function UsersPage() {
             value={form.role}
             onChange={(next) =>
               setForm((current) => {
-                if (!current) return current;
+                if (!current || next === "") return current;
                 // A company that no longer fits the new role is emptied rather
                 // than kept (the import screen does the same), so "שמור" asks
                 // for one that does. Left as it is while the company list is
@@ -411,10 +560,14 @@ export default function UsersPage() {
                 return { ...current, role: next, companyId: keeps ? current.companyId : "" };
               })
             }
-            options={(Object.keys(ROLE_LABEL) as UserRole[]).map((role) => ({
-              value: role,
-              label: ROLE_LABEL[role],
-            }))}
+            options={[
+              // The new user's row, until a role is chosen.
+              ...(form.role === "" ? [{ value: "" as const, label: "בחר תפקיד", disabled: true }] : []),
+              ...(Object.keys(ROLE_LABEL) as UserRole[]).map((role) => ({
+                value: role,
+                label: ROLE_LABEL[role],
+              })),
+            ]}
           />
         );
       },
@@ -422,9 +575,24 @@ export default function UsersPage() {
     {
       key: "company",
       label: "חברה",
+      alwaysVisible: true,
       render: (row) => row.companies?.name ?? "—",
       renderEdit: () => {
         if (!form) return null;
+        const role = form.role;
+        // The new user's row: the list follows the role, so it waits for one.
+        if (role === "") {
+          return (
+            <Select
+              aria-label="חברה"
+              className={EDIT_WIDTH}
+              value=""
+              disabled
+              onChange={() => undefined}
+              options={[{ value: "", label: "בחר תפקיד קודם", disabled: true }]}
+            />
+          );
+        }
         return (
           <Select
             aria-label="חברה"
@@ -438,7 +606,7 @@ export default function UsersPage() {
             options={[
               ...(form.companyId === "" ? [{ value: "", label: "בחר חברה", disabled: true }] : []),
               ...(companiesQuery.data ?? [])
-                .filter((company) => companyFitsRole(company, form.role, savedPairing))
+                .filter((company) => companyFitsRole(company, role, savedPairing))
                 .map((company) => ({ value: company.id, label: company.name })),
             ]}
           />
@@ -516,20 +684,6 @@ export default function UsersPage() {
       },
     },
     {
-      key: "tempPassword",
-      label: "סיסמה זמנית",
-      // Read-only: set by the import / admin-reset flows, cleared by the
-      // user's own password change.
-      render: (row) =>
-        row.must_change_password ? (
-          <StatusPill tone="warning" dot>
-            ממתין לשינוי
-          </StatusPill>
-        ) : (
-          <span className="text-sm text-ink-subtle">—</span>
-        ),
-    },
-    {
       key: "created",
       label: "נוצר",
       render: (row) =>
@@ -537,12 +691,14 @@ export default function UsersPage() {
     },
   ];
 
+  const rows = isNew ? [blankRow(), ...(usersQuery.data ?? [])] : (usersQuery.data ?? []);
+
   return (
     <>
-      <PageHeader title="משתמשים" subtitle="חשבונות המערכת: עריכת פרופיל, תפקיד ושיוך לחברה." />
+      <PageHeader title="משתמשים" subtitle="חשבונות המערכת: הוספה, עריכת פרופיל, תפקיד ושיוך לחברה." />
       <RecordTable
         columns={columns}
-        rows={usersQuery.data ?? []}
+        rows={rows}
         getRowId={(row) => row.user_id}
         searchText={(row) =>
           `${row.display_name} ${row.companies?.name ?? ""} ${emailsQuery.data?.[row.user_id] ?? ""}`
@@ -557,13 +713,17 @@ export default function UsersPage() {
         // Not your own account, as on the password-reset page: deleting it
         // would sign you out mid-flow.
         canDelete={(row) => row.user_id !== user?.id}
+        onAdd={handleNew}
+        addLabel="משתמש חדש"
         toolbarExtra={
           <>
-            <Link to="/backoffice/users/import">
-              <Button type="button" variant="secondary">
-                ייבוא משתמשים
-              </Button>
-            </Link>
+            {SHOW_USER_IMPORT && (
+              <Link to="/backoffice/users/import">
+                <Button type="button" variant="secondary">
+                  ייבוא משתמשים
+                </Button>
+              </Link>
+            )}
             <Link to="/backoffice/users/reset">
               <Button type="button" variant="secondary">
                 שינוי סיסמה
