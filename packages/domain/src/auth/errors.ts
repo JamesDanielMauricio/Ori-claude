@@ -36,8 +36,8 @@ export class RecoveryLinkUndeliverableError extends Error {
 }
 
 // The WhatsApp send itself failed AFTER the reset was applied: the target has
-// already been signed out and flagged to set a new password, so the admin
-// needs to know that retrying is safe and what state the user is in.
+// already been signed out and their old password no longer works, so the
+// admin needs to know that retrying is safe and what state the user is in.
 export class RecoveryLinkSendFailedError extends Error {
   constructor(readonly detail: string) {
     super(`Recovery link could not be sent: ${detail}`);

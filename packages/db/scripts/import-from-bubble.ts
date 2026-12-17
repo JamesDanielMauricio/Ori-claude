@@ -25,7 +25,7 @@
 // password inside the transaction: the shared temporary one in
 // IMPORT_TEMP_PASSWORD (environment only, never in the repo), or else a random
 // one per login, and then people get in through the admin-mediated reset.
-// must_change_password = true makes everyone replace it at first sign-in.
+// Nobody is forced to change it at sign-in (that was removed 2026-12-18).
 //
 // A --commit run first writes a JSON backup of everything it is about to
 // delete to packages/db/.bubble-export/backups/ (gitignored).
@@ -988,7 +988,7 @@ export function planTrading(data: ExportData, reference: ReferencePlan, loginIds
       role: user.role,
       display_name: user.displayName,
       phone_number: user.phoneNumber,
-      must_change_password: true,
+      must_change_password: false,
       product_category: user.productCategory,
       created_at: user.createdAt,
       updated_at: user.updatedAt,
@@ -2039,8 +2039,8 @@ async function main() {
         loginIds.set(user.bubbleId, id);
         continue;
       }
-      // A random password nobody ever sees; must_change_password sends the user
-      // through a reset, as for every admin-provisioned account.
+      // A random password nobody ever sees: the person gets in through a
+      // reset, or with a password the office sets.
       const { data: created, error } = await admin.auth.admin.createUser({
         email: user.email,
         password: randomBytes(32).toString("base64url"),

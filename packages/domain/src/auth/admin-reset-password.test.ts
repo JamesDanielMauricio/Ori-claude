@@ -76,7 +76,7 @@ describe("adminResetPassword", () => {
     return { target, targetClient };
   }
 
-  it("delivers a real recovery link, flags a forced password change and ends every existing login", async () => {
+  it("delivers a real recovery link and ends every existing login, with no forced password change", async () => {
     const { target, targetClient } = await signedInTarget();
     expect(await sessionCount(target.userId)).toBeGreaterThan(0);
 
@@ -95,7 +95,7 @@ describe("adminResetPassword", () => {
     expect(delivered[0]).toMatch(/^https?:\/\//);
     expect(receipt).toEqual({ lastDigits: "0000", devRedirected: false });
 
-    expect(await mustChangePassword(target.userId)).toBe(true);
+    expect(await mustChangePassword(target.userId)).toBe(false);
 
     // "Signed out everywhere": the session is gone, so the device that was
     // logged in can no longer renew its login.

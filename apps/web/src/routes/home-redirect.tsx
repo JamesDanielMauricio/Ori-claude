@@ -24,9 +24,5 @@ export function HomeRedirect() {
     return <Navigate to="/login" replace />;
   }
 
-  if (profile.mustChangePassword) {
-    return <Navigate to="/change-password" replace />;
-  }
-
   return <Navigate to={resolveHomeRoute(profile.role)} replace />;
 }

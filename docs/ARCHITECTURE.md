@@ -73,7 +73,7 @@ exactly this failure mode).
 **Supabase (Auth + Row Level Security + client SDK).** Superseded a first custom session/
 argon2/password-reset-token auth module entirely — identity now lives in Supabase's own
 `auth.users`, with `public.profiles` as the "ours" extension. Sign-in, session refresh,
-self-service password reset, and voluntary/forced password change are plain `supabase-js`
+self-service password reset, and password change are plain `supabase-js`
 calls made directly from `apps/web` — no API round-trip, since Supabase _is_ the identity
 provider. `apps/api` only still exists, for auth purposes, to hold the two operations that
 need the service-role key (bulk user import, admin-mediated reset via `auth.admin.*`) in a
@@ -220,8 +220,9 @@ waiting longer wouldn't be honest about what's actually happening) or a client-s
 Supabase project, and under Next it also paid a server cold start (module instantiation, DB
 connection pool warmup). That genuinely needs more headroom than local dev timing implied.
 
-The **auth module** is implemented on Supabase Auth: sign-in with role-based redirect, forced
-password change on first login (`profiles.must_change_password`), self-service password reset
+The **auth module** is implemented on Supabase Auth: sign-in with role-based redirect (no forced
+password change since 2026-12-18: `profiles.must_change_password` is unused), self-service
+password reset
 via Supabase's built-in single-use recovery-link flow, admin-mediated reset and bulk user
 provisioning via the Supabase Admin API (service-role key confined to `apps/api`, never sent
 to the client), and Row Level Security as the primary authorization layer (a `current_role()`

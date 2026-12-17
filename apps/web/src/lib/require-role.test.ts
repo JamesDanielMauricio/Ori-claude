@@ -6,17 +6,16 @@ import {
   type AuthDecisionInput,
 } from "./require-role";
 
-// The route guard's decision order is security-adjacent and was inverted
-// once during the migration off Next.js (role checked before forced password
-// change, which hard signed-out a user who should only have been redirected).
-// These pin the order against the behaviour the old server-side
-// requireSession()/requireRole() pair had.
+// The route guard's decision order is security-adjacent, so these pin it
+// against the behaviour the old server-side requireSession()/requireRole()
+// pair had. The forced password change it also used to decide was removed on
+// 2026-12-18: it never sends a signed-in user to /change-password now.
 
 const signedIn = (over: Partial<AuthDecisionInput> = {}): AuthDecisionInput => ({
   role: "backoffice",
   loading: false,
   hasUser: true,
-  profile: { role: "backoffice", mustChangePassword: false, accountActive: true },
+  profile: { role: "backoffice", accountActive: true },
   ...over,
 });
 
@@ -49,52 +48,15 @@ describe("resolveAuthDecision", () => {
 
   it("hard signs out on a role mismatch, per the PRD access-gating rule", () => {
     expect(
-      resolveAuthDecision(
-        signedIn({ profile: { role: "customer", mustChangePassword: false, accountActive: true } }),
-      ),
+      resolveAuthDecision(signedIn({ profile: { role: "customer", accountActive: true } })),
     ).toEqual({ kind: "redirect", to: "/login", signOut: true });
-  });
-
-  it("forces a password change before letting a matching role in", () => {
-    expect(
-      resolveAuthDecision(
-        signedIn({
-          profile: { role: "backoffice", mustChangePassword: true, accountActive: true },
-        }),
-      ),
-    ).toEqual({ kind: "redirect", to: "/change-password", signOut: false });
-  });
-
-  // The regression this ordering exists to prevent: password change wins over
-  // the role check, so a provisioned user with a stale bookmark keeps their
-  // session instead of being signed out.
-  it("prefers /change-password over a hard sign-out when BOTH apply", () => {
-    expect(
-      resolveAuthDecision(
-        signedIn({ profile: { role: "customer", mustChangePassword: true, accountActive: true } }),
-      ),
-    ).toEqual({ kind: "redirect", to: "/change-password", signOut: false });
   });
 
   describe("an unroled area (/profile — the old requireSession)", () => {
     it("admits any authenticated user regardless of role", () => {
       expect(
         resolveAuthDecision(
-          signedIn({
-            role: undefined,
-            profile: { role: "grower", mustChangePassword: false, accountActive: true },
-          }),
-        ),
-      ).toEqual({ kind: "allow" });
-    });
-
-    it("does NOT force a password change, matching requireSession()", () => {
-      expect(
-        resolveAuthDecision(
-          signedIn({
-            role: undefined,
-            profile: { role: "grower", mustChangePassword: true, accountActive: true },
-          }),
+          signedIn({ role: undefined, profile: { role: "grower", accountActive: true } }),
         ),
       ).toEqual({ kind: "allow" });
     });
@@ -108,9 +70,9 @@ describe("resolveAuthDecision", () => {
 
   // Migration 0088: a user whose company is inactive is refused everything by
   // the database, so the guard sends them to sign-in with the reason — from every
-  // area, the unroled /profile included, and before the password check.
+  // area, the unroled /profile included.
   describe("a user of an inactive company", () => {
-    const inactive = { accountActive: false, mustChangePassword: false } as const;
+    const inactive = { accountActive: false } as const;
 
     it("is sent to sign-in with the reason (the sign-in page signs them out)", () => {
       expect(
@@ -134,17 +96,6 @@ describe("resolveAuthDecision", () => {
         to: INACTIVE_ACCOUNT_LOGIN,
         signOut: false,
       });
-    });
-
-    it("is sent away even while owing a password change", () => {
-      expect(
-        resolveAuthDecision(
-          signedIn({
-            role: "customer",
-            profile: { role: "customer", accountActive: false, mustChangePassword: true },
-          }),
-        ),
-      ).toEqual({ kind: "redirect", to: INACTIVE_ACCOUNT_LOGIN, signOut: false });
     });
   });
 });
