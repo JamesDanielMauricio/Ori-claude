@@ -507,6 +507,11 @@ describe("lifecycle engine", () => {
   // it. Now each sends A's id, and the function acts on that day only.
   it("open_shop and close_shop act only on the day they name: stale confirms for an earlier day leave the next day untouched", async () => {
     const backoffice = await signedInBackoffice();
+    // An active customer, so opening a shop really queues a "shop is open"
+    // message and creates an order (open_shop writes one of each per active
+    // customer): a wrong open of B would show in B's footprint.
+    const customer = await createTestCompany(`Test Active Customer ${randomUUID()}`, "customer");
+    cleanupFns.push(() => deleteTestCompany(customer.id));
     const today = new Date().toISOString().slice(0, 10);
     const nextDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -566,6 +571,8 @@ describe("lifecycle engine", () => {
     // B has no shop, no orders and no "shop is open" messages.
     const started = await footprintOfB();
     expect(started.day?.phase).toBe("initiated");
+    expect(started.shops).toEqual([]);
+    expect(started.orders).toEqual([]);
     const staleOpen = await backoffice.rpc(
       "open_shop",
       toOpenShopRpcArgs({ ...dialogForA, canSeePrices: true }),
@@ -594,7 +601,8 @@ describe("lifecycle engine", () => {
     expect(openB.data).toMatchObject({ trading_day_id: dayB.id, status: "open" });
     const opened = await footprintOfB();
     expect(opened.day?.phase).toBe("shop_open");
-    expect(opened.outbox.some((row) => row.templateKey === "shop_open")).toBe(true);
+    expect(opened.orders.map((order) => order.customerCompanyId)).toContain(customer.id);
+    expect(opened.outbox.filter((row) => row.templateKey === "shop_open")).not.toEqual([]);
 
     // A's old close-shop dialog is confirmed: refused, and B's shop stays
     // open for its customers.
