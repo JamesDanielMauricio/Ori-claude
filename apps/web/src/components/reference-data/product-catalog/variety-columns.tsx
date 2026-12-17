@@ -30,9 +30,6 @@ export interface VarietyColumnsContext {
   saving: boolean;
   // מוצרים שנקטפו only — see ProductCatalogScreen's prop of the same name.
   stockByVariety?: ReadonlyMap<string, number> | undefined;
-  // מוצרים שנקטפו only: the גודל column — see ProductCatalogScreen's prop of
-  // the same name.
-  showSizes?: boolean | undefined;
 }
 
 // The price boxes the chosen type uses (migration 0100): מספר one price,
@@ -108,7 +105,6 @@ export function buildVarietyColumns({
   photo,
   saving,
   stockByVariety,
-  showSizes = false,
 }: VarietyColumnsContext): RecordTableColumn<ProductVariety>[] {
   return [
     {
@@ -178,35 +174,30 @@ export function buildVarietyColumns({
           },
         ]
       : []),
-    // גודל, on מוצרים שנקטפו only (asked back for that list on 2026-12-18),
-    // where it sat before 2026-12-16: after the stock. Editable like the rest
-    // of the row, and saved with it. The family row leaves it empty: the
-    // variety count it used to show there now follows the family's name.
-    ...(showSizes
-      ? [
-          {
-            key: "sizes",
-            label: "גודל",
-            render: (row: ProductVariety) => orDash(row.sizes),
-            renderEdit: () => (
-              <input
-                aria-label="גדלים"
-                className={`${inputClassName} ${EDIT_WIDTH}`}
-                value={form.sizes}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, sizes: event.target.value }))
-                }
-              />
-            ),
-          },
-        ]
-      : []),
-    // No משפחה or סוג אריזה column, and no גודל on מוצרים (client,
-    // 2026-12-16, removed outright — his choice over hiding them by default).
-    // A variety keeps the values it has: the form still carries them and
-    // every save sends them back unchanged (catalog-form.tsx). A new variety
-    // takes its family from the group its "זן חדש" row was opened in, and has
-    // no size or pack type.
+    // גודל: the variety's sizes, on both מוצרים and מוצרים שנקטפו. The client
+    // dropped it on 2026-12-16 and asked for it back on 2026-12-18. It sits
+    // where it did before: after the name, or after the stock where a day is
+    // in view. Editable like the rest of the row, and saved with it. The family
+    // row leaves it empty: the variety count it used to show there now
+    // follows the family's name.
+    {
+      key: "sizes",
+      label: "גודל",
+      render: (row) => orDash(row.sizes),
+      renderEdit: () => (
+        <input
+          aria-label="גדלים"
+          className={`${inputClassName} ${EDIT_WIDTH}`}
+          value={form.sizes}
+          onChange={(event) => setForm((current) => ({ ...current, sizes: event.target.value }))}
+        />
+      ),
+    },
+    // No משפחה or סוג אריזה column (client, 2026-12-16, removed outright —
+    // his choice over hiding them by default). A variety keeps the values it
+    // has: the form still carries them and every save sends them back
+    // unchanged (catalog-form.tsx). A new variety takes its family from the
+    // group its "זן חדש" row was opened in, and has no pack type.
     // Price type, then the price it shows (migration 0100): Bubble's Price
     // Types. מספר shows the price, טווח the range from–to, a תקליט type its
     // own name — which is why a תקליט row reads the same in both columns.
