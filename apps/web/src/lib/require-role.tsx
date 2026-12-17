@@ -48,7 +48,7 @@ export interface AuthDecisionInput {
   role: UserRole | undefined;
   loading: boolean;
   hasUser: boolean;
-  profile: Pick<AuthProfile, "role" | "mustChangePassword" | "accountActive"> | null;
+  profile: Pick<AuthProfile, "role" | "accountActive"> | null;
 }
 
 // Where a user of an inactive company is sent: the sign-in page, which reads
@@ -93,20 +93,14 @@ export function resolveAuthDecision({
   }
 
   // Unroled areas (/profile) stop here: the old requireSession() checked
-  // authentication only, and deliberately did NOT force the password change,
-  // so a user mid-forced-change can still reach their own profile.
+  // authentication only.
   if (!role) {
     return { kind: "allow" };
   }
 
-  // Forced password change is evaluated BEFORE the role check, mirroring the
-  // old server-side requireRole() exactly. A freshly-provisioned user who
-  // lands on the wrong role's area should be sent to /change-password with
-  // their session intact — checking role first would hard sign them out
-  // instead, so a stale bookmark would cost them their session.
-  if (profile.mustChangePassword) {
-    return { kind: "redirect", to: "/change-password", signOut: false };
-  }
+  // There is no forced password change any more (owner, 2026-12-18): this
+  // guard never sends anyone to /change-password. A reset link still lands
+  // there, because that address is in the link itself.
 
   // A role mismatch is a hard sign-out, per the PRD's documented
   // access-gating rule — not a soft "wrong role" banner and not a silent

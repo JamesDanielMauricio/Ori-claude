@@ -7,12 +7,10 @@ import { AuthCard } from "@/components/auth/auth-card";
 import { PasswordInput } from "@/components/auth/password-input";
 import { FormField } from "@/components/reference-data/form-field";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth-context";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ChangePasswordPage() {
   const navigate = useNavigate();
-  const { refreshProfile } = useAuth();
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,10 +18,9 @@ export default function ChangePasswordPage() {
 
   useEffect(() => {
     const supabase = createClient();
-    // Covers both cases this page serves: a forced first-login change
-    // (the session comes from a Supabase recovery-link exchange, detected
-    // automatically on load) and a voluntary change from an already
-    // signed-in session.
+    // Covers both cases this page serves: a reset link (the session comes
+    // from a Supabase recovery-link exchange, detected automatically on load)
+    // and a voluntary change from an already signed-in session.
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) {
         navigate("/login");
@@ -56,12 +53,12 @@ export default function ChangePasswordPage() {
       return;
     }
 
-    // Self-write permitted by the "profiles_update_own" RLS policy.
+    // Where to go next: the user's own home screen. Their own row, readable
+    // through the "profiles_select_own" RLS policy.
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .update({ must_change_password: false })
-      .eq("user_id", userData.user.id)
       .select("role")
+      .eq("user_id", userData.user.id)
       .single();
 
     if (profileError || !profile) {
@@ -69,15 +66,6 @@ export default function ChangePasswordPage() {
       setIsSubmitting(false);
       return;
     }
-
-    // The route guard decides from the AuthProvider's cached profile, and
-    // that copy still says must_change_password: true — the USER_UPDATED
-    // event that updateUser() fired above may well have re-read the row
-    // before this write landed. Refresh before navigating, or the guard
-    // bounces the user straight back to this page. The Next.js version had
-    // no equivalent step because its server-side guard re-read the row from
-    // the database on every navigation.
-    await refreshProfile();
 
     navigate(resolveHomeRoute(profile.role));
   }

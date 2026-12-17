@@ -117,11 +117,6 @@ export interface ProfileRow {
   // "profiles_update_backoffice" RLS policy (packages/db/migrations/0006),
   // no new function or migration required.
   phone_number: string | null;
-  // True while the account is still on an admin-issued temporary password
-  // (the PRD's "Temp Pass" state) — cleared by the client the moment the
-  // user sets their own. Read-only here: it's set by the import/reset
-  // flows, not something to toggle by hand.
-  must_change_password: boolean;
   created_at: string;
   companies: { name: string } | null;
   // A customer user's category (migration 0090): they see only that
@@ -297,7 +292,7 @@ export const referenceDataQueries = {
             // embed PostgREST used to infer on its own is ambiguous and
             // returns 300 — see auth-context.tsx's loadProfile for the fuller
             // note.
-            "user_id, display_name, role, company_id, phone_number, must_change_password, created_at, product_category, companies!company_id(name)",
+            "user_id, display_name, role, company_id, phone_number, created_at, product_category, companies!company_id(name)",
           )
           .order("display_name");
         if (error) throw error;

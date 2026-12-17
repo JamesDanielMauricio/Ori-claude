@@ -112,7 +112,10 @@ test.describe("sign-in", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("forces a password change on first login for an admin-provisioned user", async ({
+  // The forced password change is gone (owner, 2026-12-18): an account that
+  // still carries the old flag in the database goes straight to its home
+  // screen. /change-password itself stays, for reset links.
+  test("never forces a password change at sign-in, even with the old flag set", async ({
     page,
   }) => {
     const company = await createTestCompany();
@@ -129,8 +132,9 @@ test.describe("sign-in", () => {
     await page.getByLabel("סיסמה", { exact: true }).fill(password);
     await page.getByRole("button", { name: "התחברות" }).click();
 
-    await expect(page).toHaveURL(/\/change-password$/);
+    await expect(page).toHaveURL(/\/grower\/picks$/);
 
+    await page.goto("/change-password");
     await page.getByLabel("סיסמה חדשה").fill("a-brand-new-password-123");
     await page.getByRole("button", { name: "שמור סיסמה חדשה" }).click();
 

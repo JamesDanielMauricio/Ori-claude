@@ -117,23 +117,16 @@ function blankRow(): ProfileRow {
     role: "customer",
     company_id: "",
     phone_number: null,
-    must_change_password: false,
     created_at: "",
     companies: null,
     product_category: null,
   };
 }
 
-// Whether the user is still on a temporary password: set by the import and
-// WhatsApp-reset flows, cleared by their own password change.
-function passwordStatus(row: ProfileRow) {
-  return row.must_change_password ? (
-    <StatusPill tone="warning" dot>
-      ממתין לשינוי
-    </StatusPill>
-  ) : (
-    <span className="text-sm text-ink-subtle">—</span>
-  );
+// An existing user's password is never shown: the office changes it on the
+// password page (שינוי סיסמה), so their row only holds a dash here.
+function passwordPlaceholder() {
+  return <span className="text-sm text-ink-subtle">—</span>;
 }
 
 // The Users management screen — add, view/edit, delete, and the per-user
@@ -506,12 +499,11 @@ export default function UsersPage() {
       label: "סיסמה",
       alwaysVisible: true,
       // Typed by the office on the "משתמש חדש" row: the person signs in with
-      // it at once and isn't asked to change it. Anyone else's password is
-      // changed on the password page (שינוי סיסמה), so their row only shows
-      // whether they are still on a temporary one.
-      render: passwordStatus,
-      renderEdit: (row) => {
-        if (!form || !isNew) return passwordStatus(row);
+      // it at once. Anyone else's password is changed on the password page
+      // (שינוי סיסמה), so their row shows only a dash.
+      render: passwordPlaceholder,
+      renderEdit: () => {
+        if (!form || !isNew) return passwordPlaceholder();
         return (
           <input
             type="text"

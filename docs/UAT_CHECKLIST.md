@@ -34,8 +34,9 @@ Legend: ☐ not yet run · ✅ passed · ❌ failed (file it before cutover) · 
 - [ ] Wrong password, any role → stays on `/login`, a visible error appears, no navigation happens.
 - [ ] A customer navigating directly to a `/backoffice/*` URL while signed in → signed out and
       redirected to `/login` (cross-role access must not silently render).
-- [ ] A user created via bulk import / admin reset, signing in for the first time → forced to
-      `/change-password` before reaching their home page; cannot navigate away from it first.
+- [ ] A user who opens a reset link (WhatsApp reset or bulk import) → lands on `/change-password`
+      and sets a password there. Nobody is sent to `/change-password` after signing in (the forced
+      change was removed on 2026-12-18).
 - [ ] Already-signed-in user pastes `/login` into the address bar → confirm the actual behavior
       (redirected home, or shown the login form again) and that it's not a broken/blank state.
 

@@ -94,11 +94,7 @@ export default function LoginPage() {
     // (migration 0088) — see the check below.
     const [{ data: profile, error: profileError }, accountActive] = await Promise.all([
       retryOnClockSkew(() =>
-        supabase
-          .from("profiles")
-          .select("role, must_change_password")
-          .eq("user_id", userId)
-          .single(),
+        supabase.from("profiles").select("role").eq("user_id", userId).single(),
       ),
       readAccountActive(),
     ]);
@@ -135,11 +131,8 @@ export default function LoginPage() {
       return;
     }
 
-    if (profile.must_change_password) {
-      navigate("/change-password");
-      return;
-    }
-
+    // Straight to the user's home screen: nobody is sent to change their
+    // password after signing in (forced change removed, owner, 2026-12-18).
     navigate(resolveHomeRoute(profile.role));
   }
 

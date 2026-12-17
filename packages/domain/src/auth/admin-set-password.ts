@@ -17,10 +17,9 @@ export interface AdminSetPasswordInput {
 // office would rather just give them a password, such as the last 4 digits of
 // their phone (owner, 2026-12-18; see @ori/shared/password).
 //
-// One transaction: the password is replaced, every existing login of the user
-// is ended, and their "temporary password" flag is cleared, so their next
-// sign-in goes straight in with the password the office chose. Either all of
-// it happens or none of it does.
+// One transaction: the password is replaced and every existing login of the
+// user is ended, so their next sign-in uses the password the office chose.
+// Either all of it happens or none of it does.
 //
 // The password is written as a bcrypt hash straight into auth.users, the
 // statement the Bubble import used to set every login's password
@@ -76,9 +75,5 @@ export async function adminSetPassword({
     }
 
     await tx.execute(sql`delete from auth.sessions where user_id = ${targetUserId}`);
-    await tx
-      .update(profiles)
-      .set({ mustChangePassword: false, updatedAt: new Date() })
-      .where(eq(profiles.userId, targetUserId));
   });
 }

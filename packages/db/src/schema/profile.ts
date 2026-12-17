@@ -24,11 +24,10 @@ export const profiles = pgTable("profiles", {
   // per-user phone, 972-prefixed, leading 0 stripped) — a user with no
   // phone on file simply isn't reachable by that batch, not an error.
   phoneNumber: text("phone_number"),
-  // Set on bulk-import/admin-mediated reset (the user is on a Supabase
-  // recovery link, not a password they chose); cleared by the client the
-  // moment they successfully call `auth.updateUser({ password })` — see
-  // apps/web's change-password page and the "profiles_update_own" RLS
-  // policy that permits that self-write.
+  // UNUSED since 2026-12-18. It forced a password change at sign-in; the
+  // owner had that removed, so nothing sets it to true or reads it any more.
+  // Kept so the removal can be undone by reverting code alone; dropping it
+  // is a later migration.
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   // A customer user's product category (migration 0090; Bubble's "default
   // product category"): fruit or vegetable limits their shop to that category
