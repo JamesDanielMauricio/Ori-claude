@@ -326,9 +326,9 @@ export function buildFamilyHeader(
 
   // Reading: the family's own fields go in the columns its varieties use, so
   // the one header row stands for both levels. The category and the variety
-  // count used to sit under the משפחה and גודל columns; those went on
-  // 2026-12-16 (client), so both now follow the name, in the one column the
-  // picker can't hide. A cell keyed to a column the table no longer has is
+  // count used to sit under the משפחה and גודל columns. Both columns went on
+  // 2026-12-16 (client), and only גודל came back (2026-12-18). So both follow
+  // the name, in the one column the picker can't hide. A cell keyed to a column the table no longer has is
   // dropped without a word — family-header.test.tsx guards that.
   return {
     kind: "cells",

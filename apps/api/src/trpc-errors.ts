@@ -1,5 +1,6 @@
 import {
   EmailInUseError,
+  OwnPasswordError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
@@ -51,6 +52,16 @@ export function toTRPCError(error: unknown): TRPCError {
     return new TRPCError({
       code: "BAD_GATEWAY",
       message: `שליחת הקישור ב-WhatsApp נכשלה (${error.detail}). המשתמש כבר נותק והסיסמה הקודמת שלו כבר לא פעילה, כך שהכניסה היא רק דרך קישור — אפשר לנסות לשלוח שוב.`,
+      cause: error,
+    });
+  }
+  // The office's own account, on the page that sets other people's
+  // passwords. Refused before anything changed.
+  if (error instanceof OwnPasswordError) {
+    return new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "לא ניתן לשנות כאן את הסיסמה של החשבון שלך. לשינוי הסיסמה שלך השתמש במסך קביעת הסיסמה.",
       cause: error,
     });
   }

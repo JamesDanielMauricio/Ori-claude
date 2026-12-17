@@ -6,6 +6,7 @@ import {
   deleteTestCompany,
   deleteTestUser,
   runCleanup,
+  signInTestUser,
 } from "@ori/domain/auth/testing";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -138,5 +139,76 @@ describe("auth router — role guards", () => {
       code: "CONFLICT",
       message: "כתובת האימייל כבר רשומה למשתמש אחר.",
     });
+  });
+
+  it("adminSetPassword refuses a signed-out caller and a grower", async () => {
+    const company = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(company.id));
+    const grower = await createTestProfile({ companyId: company.id, role: "grower" });
+    cleanupFns.push(() => deleteTestUser(grower.userId));
+    const input = { targetUserId: grower.userId, password: `Taken-Over-${randomUUID()}` };
+
+    await expect(
+      appRouter.createCaller(contextWithCaller(null)).auth.adminSetPassword(input),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(
+      appRouter
+        .createCaller(
+          contextWithCaller({ userId: grower.userId, email: grower.email, role: "grower" }),
+        )
+        .auth.adminSetPassword(input),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // Refused before anything ran: the grower's own password still works.
+    await expect(signInTestUser(grower.email, grower.password)).resolves.toBeDefined();
+  });
+
+  it("a backoffice caller sets another user's 4-digit password, and the user signs in with it", async () => {
+    const company = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(company.id));
+    const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const target = await createTestProfile({ companyId: company.id, role: "customer" });
+    cleanupFns.push(() => deleteTestUser(target.userId));
+    // Under Supabase's own minimum of 6: the office hands out 4-digit ones.
+    const password = String(1000 + Math.floor(Math.random() * 9000));
+
+    const trpcCaller = appRouter.createCaller(
+      contextWithCaller({ userId: admin.userId, email: admin.email, role: "backoffice" }),
+    );
+
+    await expect(
+      trpcCaller.auth.adminSetPassword({ targetUserId: target.userId, password }),
+    ).resolves.toEqual({ ok: true });
+    await expect(signInTestUser(target.email, password)).resolves.toBeDefined();
+  });
+
+  it("adminSetPassword refuses the caller's own account and a too-short password", async () => {
+    const company = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(company.id));
+    const admin = await createTestProfile({ companyId: company.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const target = await createTestProfile({ companyId: company.id, role: "grower" });
+    cleanupFns.push(() => deleteTestUser(target.userId));
+
+    const trpcCaller = appRouter.createCaller(
+      contextWithCaller({ userId: admin.userId, email: admin.email, role: "backoffice" }),
+    );
+
+    await expect(
+      trpcCaller.auth.adminSetPassword({
+        targetUserId: admin.userId,
+        password: `Own-${randomUUID()}`,
+      }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message:
+        "לא ניתן לשנות כאן את הסיסמה של החשבון שלך. לשינוי הסיסמה שלך השתמש במסך קביעת הסיסמה.",
+    });
+    await expect(
+      trpcCaller.auth.adminSetPassword({ targetUserId: target.userId, password: "123" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Neither changed anything.
+    await expect(signInTestUser(admin.email, admin.password)).resolves.toBeDefined();
+    await expect(signInTestUser(target.email, target.password)).resolves.toBeDefined();
   });
 });

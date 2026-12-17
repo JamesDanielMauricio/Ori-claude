@@ -45,6 +45,17 @@ export class RecoveryLinkSendFailedError extends Error {
   }
 }
 
+// The office tried to set its own account's password on the Users screen's
+// password page. Setting a password there signs the account out everywhere,
+// so the office would be signed out mid-flow. Nothing was changed. A person
+// changes their own password on /change-password, which keeps them signed in.
+export class OwnPasswordError extends Error {
+  constructor() {
+    super("Set your own password on /change-password, not through the Users screen.");
+    this.name = "OwnPasswordError";
+  }
+}
+
 // The new login email is already on another account — nothing was changed.
 export class EmailInUseError extends Error {
   constructor() {

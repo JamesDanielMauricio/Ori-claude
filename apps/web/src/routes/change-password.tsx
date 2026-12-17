@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@ori/shared/password";
 import { resolveHomeRoute } from "@ori/shared/roles";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
@@ -88,7 +89,7 @@ export default function ChangePasswordPage() {
   return (
     <AuthCard
       title="קביעת סיסמה חדשה"
-      subtitle="לפחות 8 תווים. לאחר השמירה תועבר ישירות למסך הבית שלך."
+      subtitle={`לפחות ${MIN_PASSWORD_LENGTH} תווים. לאחר השמירה תועבר ישירות למסך הבית שלך.`}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <FormField label="סיסמה חדשה" htmlFor="newPassword">
@@ -97,7 +98,7 @@ export default function ChangePasswordPage() {
             value={newPassword}
             onChange={setNewPassword}
             autoComplete="new-password"
-            minLength={8}
+            minLength={MIN_PASSWORD_LENGTH}
           />
         </FormField>
 

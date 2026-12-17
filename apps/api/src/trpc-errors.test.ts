@@ -1,4 +1,5 @@
 import {
+  OwnPasswordError,
   RecoveryLinkSendFailedError,
   RecoveryLinkUndeliverableError,
   UserNotFoundError,
@@ -35,6 +36,12 @@ describe("toTRPCError", () => {
     // The reset also ended the old password, so the link is the only way in.
     expect(mapped.message).toContain("הסיסמה הקודמת שלו כבר לא פעילה");
     expect(mapped.message).toContain("לנסות לשלוח שוב");
+  });
+
+  it("refuses the office user's own password as BAD_REQUEST in Hebrew", () => {
+    const own = toTRPCError(new OwnPasswordError());
+    expect(own.code).toBe("BAD_REQUEST");
+    expect(own.message).toContain("החשבון שלך");
   });
 
   it("maps a missing user to NOT_FOUND in Hebrew", () => {
