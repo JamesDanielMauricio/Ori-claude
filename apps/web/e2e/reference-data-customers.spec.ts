@@ -72,7 +72,7 @@ test.describe("Backoffice — Customers", () => {
     // The checkbox itself carries this as its aria-label now (not a
     // wrapping <label> with static instructional text), so getByLabel
     // finds and toggles it directly.
-    await editingRow(page).getByLabel("מציג מחירים בהתראות").click();
+    await editingRow(page).getByLabel("מורשה לראות מחירים").click();
     await editingRow(page).getByRole("button", { name: "שמור" }).click();
 
     await expect(page.locator("tr").filter({ hasText: `${customerName} (edited)` })).toBeVisible();
