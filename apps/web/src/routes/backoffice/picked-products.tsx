@@ -80,6 +80,9 @@ export default function PickedProductsPage() {
       // משטחים במלאי: each variety's picked + leftover pallets that day.
       // Read-only: pressing the number opens nothing.
       stockByVariety={(pickedQuery.data ?? NO_PICKED_STOCK).stockByVariety}
+      // גודל: dropped from the products table on 2026-12-16 (client), wanted
+      // back on this list.
+      showSizes
       extraLoading={dayView.isLoading || pickedQuery.isLoading}
       emptyLabel={
         day
