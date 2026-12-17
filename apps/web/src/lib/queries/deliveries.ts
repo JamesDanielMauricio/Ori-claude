@@ -5,14 +5,14 @@ import { createClient } from "@/lib/supabase/client";
 
 // Reads behind the WhatsApp log (routes/backoffice/notification-deliveries.tsx)
 // and the sidebar's failure count (components/shell/whatsapp-failures-alert.tsx).
-// Both sources come from migration 0078 (0123 added max_attempts) and are
+// Both sources come from migration 0078 (0124 added max_attempts) and are
 // backoffice-only by row-level security: the view notification_deliveries
 // reads through notification_outbox's own policy, and
 // notification_dispatch_status has a backoffice-only policy of its own.
 //
 // Every key starts with "deliveries", so the log's refresh and "send again"
 // re-read the sidebar's count too. Live updates (lib/live-updates.ts) re-read
-// them all when a message becomes a final failure or is sent again (0123's
+// them all when a message becomes a final failure or is sent again (0124's
 // trigger on the queue).
 
 export interface DeliveryRow {

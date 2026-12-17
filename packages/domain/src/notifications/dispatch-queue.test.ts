@@ -26,7 +26,7 @@ import { createTestOutboxRow, FakeNotificationChannel } from "./test-helpers";
 // message; a failed try waits before the next; a WhatsApp-wide problem costs
 // no try; nothing older than 12 hours goes out on its own; staff can "send
 // again"; and only the dispatcher and backoffice can touch any of it.
-// Migration 0123: three tries 2 and 4 minutes apart, then a final failure; a
+// Migration 0124: three tries 2 and 4 minutes apart, then a final failure; a
 // message with nobody to send to is a final failure at once, with the
 // reason; and open screens hear about failures. Rows are
 // read back over the trusted connection (`db`, which no security rule
@@ -196,7 +196,7 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     await releaseAll(rescuer);
   }, 30000);
 
-  it("a failed try waits 2, then 4 minutes from when its run took it, so quick nudges cannot use up the tries; the third failure is final (0123)", async () => {
+  it("a failed try waits 2, then 4 minutes from when its run took it, so quick nudges cannot use up the tries; the third failure is final (0124)", async () => {
     const [row] = await queue(1);
     const waits: Array<number | null> = [];
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -317,7 +317,7 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     for (const row of [groupOnly, peopleOnly, listed, overridden]) expect(await statusOf(row.id)).toBe("failed");
   }, 60000);
 
-  it("two recipients, one unreachable: three tries reach only it, then 'send again' gives three fresh tries and contacts only it (0123)", async () => {
+  it("two recipients, one unreachable: three tries reach only it, then 'send again' gives three fresh tries and contacts only it (0124)", async () => {
     const company = await createTestCompany(`לקוח שני נמענים ${randomUUID()}`, "customer");
     cleanupFns.push(async () => {
       await db.delete(notificationOutbox).where(eq(notificationOutbox.recipientCompanyId, company.id));

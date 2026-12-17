@@ -24,7 +24,7 @@
 // service-role key.
 //
 // Who calls it: the schedule every 2 minutes, which also picks up retries
-// once their wait is over (pg_cron + pg_net, migrations 0047/0106/0123, with
+// once their wait is over (pg_cron + pg_net, migrations 0047/0106/0124, with
 // the service-role key from Vault); the database right after a message is
 // queued (0079, the same call); and the office's instant nudge after a
 // reminder bell or "send again" (apps/web/src/lib/nudge-whatsapp-dispatch.ts,

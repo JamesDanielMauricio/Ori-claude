@@ -15,7 +15,7 @@ import { deliveryQueries } from "@/lib/queries/deliveries";
 // Read when the backoffice opens (the panel is in every backoffice screen's
 // sidebar) and again whenever live updates say something changed — which
 // the queue now says when a message becomes a final failure, is sent again,
-// or goes out after that (migration 0123's trigger). The log's own refresh
+// or goes out after that (migration 0124's trigger). The log's own refresh
 // and "send again" re-read it too (every key under "deliveries"). A message
 // that only expires (12 hours, no write at all) shows at the next re-read.
 export function WhatsAppFailuresAlert() {

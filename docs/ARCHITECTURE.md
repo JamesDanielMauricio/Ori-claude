@@ -623,16 +623,16 @@ transaction has already committed. Three things were the explicit point of this 
   is tested in Deno (`index.test.ts`; CI also runs it against the job's real database). Every
   message is sent right after it is queued (James, 2026-11-09): a trigger on `notification_outbox`
   makes the schedule's own call once per transaction, sent by pg_net after commit
-  (`0079`); the schedule (every 2 minutes since `0123`) stays for retries and as the safety net.
-  Final failures show as a red count in the backoffice sidebar, linking to the log (`0123`). A run may be started only by the
+  (`0079`); the schedule (every 2 minutes since `0124`) stays for retries and as the safety net.
+  Final failures show as a red count in the backoffice sidebar, linking to the log (`0124`). A run may be started only by the
   service-role key (that call and the schedule) or a signed-in backoffice user (the office's
   nudge) — checked before any setting or queue row is read. It claims batch after batch with
   `claim_outbox_rows` until the queue is empty (stopping early at a WhatsApp-wide problem, its
   100-second budget or 20 batches) — `for update skip locked` + `claimed_at`/`claimed_by`, so two
   runs never get the same row; a claim older than 10 minutes is a dead run's and can be taken
   again — and settles each row with `settle_outbox_row`: **sent**; **failed** (one try, then a wait of 2, then 4
-  minutes, so quick nudges can't use up the tries; the third failure is final — `0123`);
-  **no_recipient** (nobody to send to — a final failure at once, with the reason — `0123`);
+  minutes, so quick nudges can't use up the tries; the third failure is final — `0124`);
+  **no_recipient** (nobody to send to — a final failure at once, with the reason — `0124`);
   **released** (a WhatsApp-wide problem —
   rejected credentials, no test phone — costs no try, stops the run, and is shown to staff via
   `notification_dispatch_status`); **skipped** (switch off — never sent, 0048's rule, now

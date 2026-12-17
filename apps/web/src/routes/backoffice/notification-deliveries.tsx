@@ -54,7 +54,7 @@ import { createClient } from "@/lib/supabase/client";
 //
 // Read-only except "send again" (retry_outbox_row, backoffice-only in the
 // database). Re-read by hand ("רענן"), after each "send again", and by live
-// updates when a message becomes a final failure or is sent again (0123).
+// updates when a message becomes a final failure or is sent again (0124).
 
 // Hoisted: building an Intl formatter is the slow part of formatting.
 const DATE_TIME = new Intl.DateTimeFormat("he-IL", {

@@ -1,7 +1,7 @@
 import type { StatusTone } from "@/components/ui/card";
 
 // The states a queued WhatsApp message can be in. The rule that decides them
-// lives in SQL, once (public.outbox_delivery_status, migrations 0078/0123) —
+// lives in SQL, once (public.outbox_delivery_status, migrations 0078/0124) —
 // the screen only names them.
 export type DeliveryStatus = "sent" | "skipped" | "failed" | "expired" | "sending" | "retrying" | "waiting";
 
@@ -63,7 +63,7 @@ export function canSendAgain(status: DeliveryStatus): boolean {
 // Why a final failure did not go out, for its row in the log: a headline in
 // the office's words, and the technical detail under it when there is one.
 //   - nobody to send to: the database's own sentence
-//     (outbox_no_recipient_reason, migration 0123 — it starts with
+//     (outbox_no_recipient_reason, migration 0124 — it starts with
 //     NO_RECIPIENT_PREFIX), which already says what to fix;
 //   - every try failed: how many, then the provider's last error;
 //   - not sent within 12 hours (WhatsApp itself was down, say): that, then
