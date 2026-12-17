@@ -4,10 +4,10 @@ import { z } from "zod";
 
 // One schema + `toRpcArgs` mapper per lifecycle Postgres function
 // (packages/db/migrations/0011_lifecycle-functions.sql), mirroring the
-// reference-data module's pattern. `close_shop` takes no arguments, so
-// there's nothing to build here for it; the client calls
-// `supabase.rpc("close_shop")` directly. `close_arrangement` names its day
-// since migration 0122 (closeArrangementInputSchema below).
+// reference-data module's pattern. open_shop, close_shop (migration 0123)
+// and close_arrangement (0122) each name the day they act on: the id of the
+// day the office's confirm dialog was opened for, never "whichever day is
+// open", so a dialog left open can't act on a day that started after it.
 
 export const initiateBusinessDayInputSchema = z.object({
   tradeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected an ISO date (YYYY-MM-DD)"),
@@ -19,12 +19,23 @@ export function toInitiateBusinessDayRpcArgs(input: InitiateBusinessDayInput) {
 }
 
 export const openShopInputSchema = z.object({
+  tradingDayId: z.string().uuid(),
   canSeePrices: z.boolean(),
 });
 export type OpenShopInput = z.infer<typeof openShopInputSchema>;
 
 export function toOpenShopRpcArgs(input: OpenShopInput) {
-  return { p_can_see_prices: input.canSeePrices };
+  return { p_trading_day_id: input.tradingDayId, p_can_see_prices: input.canSeePrices };
+}
+
+// close_shop (0123): "סגירת חנות", for the day the dialog was opened for.
+export const closeShopInputSchema = z.object({
+  tradingDayId: z.string().uuid(),
+});
+export type CloseShopInput = z.infer<typeof closeShopInputSchema>;
+
+export function toCloseShopRpcArgs(input: CloseShopInput) {
+  return { p_trading_day_id: input.tradingDayId };
 }
 
 // discard_business_day (0059): deletes a day that was started but whose shop
@@ -135,6 +146,6 @@ export const LIFECYCLE_ERROR_CODES = {
   INVALID_STATE: "P0007",
   /** update_pick_product_pallets: a negative pallet count. */
   INVALID_INPUT: "P0008",
-  /** The no-argument close_arrangement() (retired in 0122): a page from before 0122 must be refreshed. Nothing was written. */
+  /** A lifecycle call without a day — close_arrangement() (retired in 0122), open_shop(boolean) or close_shop() (0123): a page from before that release must be refreshed. Nothing was written. */
   REFRESH_REQUIRED: "P0010",
 } as const;

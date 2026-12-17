@@ -864,6 +864,13 @@
       "breakpoints": true
     },
     {
+      "idx": 123,
+      "version": "7",
+      "when": 1797466425919,
+      "tag": "0123_shop-dialogs-name-their-day",
+      "breakpoints": true
+    },
+    {
       "idx": 124,
       "version": "7",
       "when": 1797469462952,

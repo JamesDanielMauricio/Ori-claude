@@ -61,7 +61,10 @@ test.describe("Backoffice — Customer Order Status", () => {
     if (initiate.error) throw initiate.error;
     const dayId = initiate.data!.id;
     cleanupFns.push(() => deleteTestTradingDay(dayId));
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+      p_trading_day_id: dayId,
+      p_can_see_prices: true,
+    });
     if (openShop.error) throw openShop.error;
 
     const pickRow = await adminClient
@@ -184,7 +187,10 @@ test.describe("Backoffice — Customer Order Status", () => {
     if (initiate.error) throw initiate.error;
     const dayId = initiate.data!.id;
     cleanupFns.push(() => deleteTestTradingDay(dayId));
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+      p_trading_day_id: dayId,
+      p_can_see_prices: true,
+    });
     if (openShop.error) throw openShop.error;
 
     await page.goto("/login");
@@ -367,7 +373,10 @@ test.describe("Backoffice — Customer Order Status", () => {
     if (initiate.error) throw initiate.error;
     const dayId = initiate.data!.id;
     cleanupFns.push(() => deleteTestTradingDay(dayId));
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+      p_trading_day_id: dayId,
+      p_can_see_prices: true,
+    });
     if (openShop.error) throw openShop.error;
 
     // Send one customer's order (an empty one, as the office may); the other
@@ -469,7 +478,10 @@ test.describe("Backoffice — Customer Order Status", () => {
     if (initiate.error) throw initiate.error;
     const dayId = initiate.data!.id;
     cleanupFns.push(() => deleteTestTradingDay(dayId));
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+      p_trading_day_id: dayId,
+      p_can_see_prices: true,
+    });
     if (openShop.error) throw openShop.error;
 
     const pickRow = await adminClient

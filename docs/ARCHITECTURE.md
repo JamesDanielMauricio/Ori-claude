@@ -261,10 +261,10 @@ are just rows with a `trading_day_id` foreign key, reachable by a normal query t
 day is open. At most one trading day is ever open at a time, enforced by a partial unique index
 (R7), not an application check; every phase function locks its day with `select ... for update`,
 which also serializes concurrent close_shop/close_arrangement calls on the same day — a direct
-fix for the source's documented double-click bug, not a reproduction of it (R6). The open-shop
-and close-shop functions find "the current open day" themselves; `close_arrangement` is given
-the id of the day the office confirmed (migration 0122), so a confirm dialog left open can never
-close a day that started after it opened.
+fix for the source's documented double-click bug, not a reproduction of it (R6). `open_shop`,
+`close_shop` (migration 0123) and `close_arrangement` (0122) are given the id of the day the
+office confirmed, not "the current open day", so a confirm dialog left open can never act on a
+day that started after it opened.
 The two grower-initiated actions (`submit_pick`, the Draft→Submitted transition; and
 `update_pick_product_pallets`, which enforces the arrangement-edit rule that a variety's picked
 quantity can never drop below what's already been arranged to customers) are `security definer`

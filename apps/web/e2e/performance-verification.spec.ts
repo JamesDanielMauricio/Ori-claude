@@ -247,7 +247,10 @@ test.describe("Performance verification — measured against the source's docume
     if (initiate.error) throw initiate.error;
     const dayId = initiate.data!.id;
     cleanupFns.push(() => deleteTestTradingDay(dayId));
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+      p_trading_day_id: dayId,
+      p_can_see_prices: true,
+    });
     if (openShop.error) throw openShop.error;
 
     // Give the grower's line real supply so the customer's order form has

@@ -50,7 +50,13 @@ test.describe("Backoffice — סידור לפי לקוח", () => {
     const day = initiate.data!;
     cleanupFns.push(() => deleteTestTradingDay(day.id));
 
-    const openShop = await adminClient.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await adminClient.rpc("open_shop", {
+
+      p_trading_day_id: day.id,
+
+      p_can_see_prices: true,
+
+    });
     if (openShop.error) throw openShop.error;
 
     const pick = await getDailyPickForGrower(day.id, grower.companyId);

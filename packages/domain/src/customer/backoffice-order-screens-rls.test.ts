@@ -86,7 +86,13 @@ describe("backoffice order/arrangement screens Row Level Security", () => {
     const day = initiate.data!;
     cleanupFns.push(() => deleteTestTradingDay(day.id));
 
-    const openShop = await admin.client.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await admin.client.rpc("open_shop", {
+
+      p_trading_day_id: day.id,
+
+      p_can_see_prices: true,
+
+    });
     expect(openShop.error).toBeNull();
 
     const orderLine = await createTestOrderProductLine(day.id, customerCompany.id, grower.varietyId, 3);
@@ -125,7 +131,13 @@ describe("backoffice order/arrangement screens Row Level Security", () => {
     const day = initiate.data!;
     cleanupFns.push(() => deleteTestTradingDay(day.id));
 
-    const openShop = await admin.client.rpc("open_shop", { p_can_see_prices: true });
+    const openShop = await admin.client.rpc("open_shop", {
+
+      p_trading_day_id: day.id,
+
+      p_can_see_prices: true,
+
+    });
     expect(openShop.error).toBeNull();
 
     const pick = await getDailyPickForGrower(day.id, grower.companyId);
