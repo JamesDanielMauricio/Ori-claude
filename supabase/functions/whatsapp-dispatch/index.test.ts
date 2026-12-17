@@ -612,17 +612,30 @@ Deno.test({
       await (await run(later.fetchImpl)).body?.cancel();
       assertEquals(later.sent.filter((s) => s.chatId.startsWith(`it-${tag}-fail`)).length, 0, "a final failure waits for 'send again'");
 
-      // 4c. Nobody to send to (no group, no user): a final failure at once,
-      //     with the database's reason, and nothing sent.
+      // 4c. Nobody to send to. Queued for a company with no group and no
+      //     user, a message is skipped as it is queued, with the database's
+      //     reason (0125), and no run takes it. Queued while the company had
+      //     a group that was then removed, it is a final failure at once when
+      //     a run meets it (0124), with the reason, and nothing is sent.
       const [nobody] = await sql<{ id: string }[]>`
         insert into public.companies (name, type) values (${`IT ${tag} nobody`}, 'customer') returning id`;
       companyIds.push(nobody.id);
-      const nobodyId = await queue(nobody.id);
+      const skippedId = await queue(nobody.id);
+      const [queuedForNobody] = await sql<{ skipped_at: Date | null; last_error: string | null }[]>`
+        select skipped_at, last_error from public.notification_outbox where id = ${skippedId}`;
+      assert(queuedForNobody.skipped_at !== null, "queued for nobody: skipped as it is queued (0125)");
+      assertMatch(queuedForNobody.last_error ?? "", /^אין נמען/);
+      const goneGroup = `it-${tag}-gone`;
+      const goneId = await queue(await company(goneGroup));
+      await sql`update public.companies set whatsapp_group_id = null where whatsapp_group_id = ${goneGroup}`;
       const none = fakeGreenApi();
       await (await run(none.fetchImpl)).body?.cancel();
-      const afterNobody = await row(nobodyId);
-      assertEquals([afterNobody.attempt_count, afterNobody.sent_at, afterNobody.claimed_at], [3, null, null]);
-      assertMatch(afterNobody.last_error ?? "", /^אין נמען/);
+      const afterSkipped = await row(skippedId);
+      assertEquals([afterSkipped.attempt_count, afterSkipped.sent_at, afterSkipped.claimed_at], [0, null, null]);
+      const afterGone = await row(goneId);
+      assertEquals([afterGone.attempt_count, afterGone.sent_at, afterGone.claimed_at], [3, null, null]);
+      assertMatch(afterGone.last_error ?? "", /^אין נמען/);
+      assertEquals(none.sent.filter((s) => s.chatId.startsWith(goneGroup)).length, 0, "nothing sent to the removed group");
 
       // 5. More than one batch queued at once (a busy day close): one run
       //    sends them all, each once.
