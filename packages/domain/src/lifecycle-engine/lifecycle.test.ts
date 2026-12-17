@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   LIFECYCLE_ERROR_CODES,
+  toCloseArrangementRpcArgs,
   toInitiateBusinessDayRpcArgs,
   toOpenShopRpcArgs,
   toRevertPickToDraftRpcArgs,
@@ -192,7 +193,10 @@ describe("lifecycle engine", () => {
     expect(noShowPickBeforeClose).toMatchObject({ status: "draft" });
 
     // --- Phase 4: Close Arrangement (terminal) ---
-    const closeArrangement = await backoffice.rpc("close_arrangement");
+    const closeArrangement = await backoffice.rpc(
+      "close_arrangement",
+      toCloseArrangementRpcArgs({ tradingDayId: day.id }),
+    );
     expect(closeArrangement.error).toBeNull();
     expect(closeArrangement.data).toMatchObject({ trading_day_id: day.id, session_type: "end_the_day" });
 
@@ -353,9 +357,20 @@ describe("lifecycle engine", () => {
 
     // Same for close_arrangement — the day hasn't even reached
     // "shop_closed" yet.
-    const closeArrangement = await backoffice.rpc("close_arrangement");
+    const closeArrangement = await backoffice.rpc(
+      "close_arrangement",
+      toCloseArrangementRpcArgs({ tradingDayId: day.id }),
+    );
     expect(closeArrangement.error).not.toBeNull();
     expect(closeArrangement.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
+
+    // Since 0122 it closes only the day it names: a day that doesn't exist
+    // is refused, and the open day is not closed in its place.
+    const closeUnknownDay = await backoffice.rpc(
+      "close_arrangement",
+      toCloseArrangementRpcArgs({ tradingDayId: randomUUID() }),
+    );
+    expect(closeUnknownDay.error?.code).toBe(LIFECYCLE_ERROR_CODES.NOT_FOUND);
 
     const { count: sessionsAfterFailedCloseArrangement } = await backoffice
       .from("lifecycle_sessions")
@@ -428,8 +443,8 @@ describe("lifecycle engine", () => {
     expect(directArrangement.error).toBeNull();
 
     const [first, second] = await Promise.all([
-      backoffice.rpc("close_arrangement"),
-      backoffice.rpc("close_arrangement"),
+      backoffice.rpc("close_arrangement", toCloseArrangementRpcArgs({ tradingDayId: day.id })),
+      backoffice.rpc("close_arrangement", toCloseArrangementRpcArgs({ tradingDayId: day.id })),
     ]);
 
     const results = [first, second];
@@ -437,19 +452,14 @@ describe("lifecycle engine", () => {
     const failed = results.filter((r) => r.error !== null);
     expect(succeeded).toHaveLength(1);
     expect(failed).toHaveLength(1);
-    // Unlike close_shop (which moves the day to "shop_closed" — still
-    // matched by `phase <> 'closed'`, so the loser's SELECT finds the row
-    // and fails the explicit phase check with INVALID_STATE),
-    // close_arrangement moves the day all the way to "closed" — the
-    // loser's SELECT, unblocked after the winner commits, re-evaluates
-    // `phase <> 'closed'` against that now-committed row and finds NO
-    // rows at all, hitting the "not found" branch (NOT_FOUND) instead.
-    // Both are the same `for update` serialization catching the same
-    // race; which not-found-shaped error surfaces depends on whether the
-    // winning transition leaves the row inside or outside the query's own
-    // WHERE clause — not something this test should pin to one path.
-    expect([LIFECYCLE_ERROR_CODES.INVALID_STATE, LIFECYCLE_ERROR_CODES.NOT_FOUND]).toContain(
-      failed[0]!.error?.code,
+    // Since 0122 both calls name the day, and lock its row by id. The
+    // loser's SELECT ... FOR UPDATE waits for the winner, then reads the
+    // now-committed phase "closed" and is refused as "already closed"
+    // (INVALID_STATE). Before 0122 it looked for "the day that isn't
+    // closed", found none, and answered NOT_FOUND instead.
+    expect(failed[0]!.error?.code).toBe(LIFECYCLE_ERROR_CODES.INVALID_STATE);
+    expect(failed[0]!.error?.message).toMatch(
+      /^INVALID_STATE: the trading day of \S+ is already closed/,
     );
 
     // This is the exact scenario the source's documented double-click bug

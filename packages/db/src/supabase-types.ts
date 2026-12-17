@@ -1369,8 +1369,14 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["Tables"]["lifecycle_sessions"]["Row"];
       };
+      // Migration 0122: names the day to close. The database also keeps a
+      // no-argument close_arrangement(), but it only refuses (P0010) so a page
+      // left open from before 0122 is told to refresh. It is left out here on
+      // purpose, so tsc rejects any new call without the day.
       close_arrangement: {
-        Args: Record<PropertyKey, never>;
+        Args: {
+          p_trading_day_id: string;
+        };
         Returns: Database["public"]["Tables"]["lifecycle_sessions"]["Row"];
       };
       // Hand-added for migration 0059 (applied 2026-09-28). Its shape — one

@@ -414,7 +414,7 @@ async function main() {
   console.log("  created arrangement_records (Customer 03's melon line deliberately under-arranged: 6 ordered, 4 arranged)");
 
   await rpc(client, "close_shop", {});
-  await rpc(client, "close_arrangement", {});
+  await rpc(client, "close_arrangement", { p_trading_day_id: CYCLE_A_DAY_ID });
   console.log(`  cycle A day ${CYCLE_A_DAY_ID} closed (shop_closed -> closed)`);
   summary.cycleADayId = CYCLE_A_DAY_ID;
 
