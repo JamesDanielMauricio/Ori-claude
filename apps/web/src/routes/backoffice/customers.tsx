@@ -305,14 +305,14 @@ export default function CustomersPage() {
     },
     {
       key: "prices",
-      label: "מציג מחירים בהתראות",
+      label: "מורשה לראות מחירים",
       render: (row) => (row.can_see_product_prices ? "כן" : "לא"),
       renderEdit: () => (
         <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
             className={checkboxClassName}
-            aria-label="מציג מחירים בהתראות"
+            aria-label="מורשה לראות מחירים"
             checked={form.canSeeProductPrices}
             onChange={(event) =>
               setForm((current) => ({ ...current, canSeeProductPrices: event.target.checked }))
