@@ -15,7 +15,6 @@ const profile = (over: Partial<AuthProfile> = {}): AuthProfile => ({
   displayName: "Ori",
   companyId: "c1",
   companyName: "Ori farms",
-  mustChangePassword: false,
   accountActive: true,
   ...over,
 });

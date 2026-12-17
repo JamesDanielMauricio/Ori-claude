@@ -53,11 +53,11 @@ export interface AdminResetPasswordInput {
 // The order below is what keeps every failure explainable:
 //   1. everything that can refuse is checked first — nothing has changed;
 //   2. the link is generated — still nothing has changed for the user;
-//   3. the reset is applied: the old password stops working, every existing
-//      login is ended and the account is flagged to set a new password;
+//   3. the reset is applied: the old password stops working and every
+//      existing login is ended;
 //   4. the link is sent. If only this fails, the admin is told the user is
-//      already signed out and flagged, and that trying again is safe (a new
-//      link simply replaces the old one).
+//      already signed out, and that trying again is safe (a new link simply
+//      replaces the old one).
 export async function adminResetPassword({
   targetUserId,
   actorUserId,
@@ -98,8 +98,8 @@ export async function adminResetPassword({
     throw new Error(`Failed to generate a recovery link: ${linkError?.message ?? "unknown error"}`);
   }
 
-  // One transaction, so the user is never left signed out without the flag
-  // or flagged while still signed in, or with the old password still working.
+  // One transaction, so the user is never left signed out with the old
+  // password still working, or the other way round.
   //
   // SECURITY: the password is replaced by 32 random bytes nobody ever sees —
   // the same statement the Bubble import used on production to set every
@@ -110,8 +110,8 @@ export async function adminResetPassword({
   // token apart from the password — still works. It PROTECTS AGAINST the
   // reset leaving the door open: ending every session is not enough on its
   // own, because whoever knew the old password — the reason for a reset,
-  // when an account has been misused — could simply sign in again, be asked
-  // to choose a new password, and keep the account.
+  // when an account has been misused — could simply sign in again and keep
+  // the account.
   //
   // SECURITY: deleting the user's auth.sessions rows is what "signed out
   // everywhere" means in Supabase — each session's refresh tokens are removed
@@ -133,10 +133,6 @@ export async function adminResetPassword({
           updated_at = now()
       where id = ${targetUserId}`);
     await tx.execute(sql`delete from auth.sessions where user_id = ${targetUserId}`);
-    await tx
-      .update(profiles)
-      .set({ mustChangePassword: true, updatedAt: new Date() })
-      .where(eq(profiles.userId, targetUserId));
   });
 
   return send(link.properties.action_link);

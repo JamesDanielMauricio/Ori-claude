@@ -1,5 +1,5 @@
 import { MAX_PASSWORD_BYTES, MIN_OFFICE_PASSWORD_LENGTH } from "@ori/shared/password";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { FormField, inputClassName } from "@/components/reference-data/form-field";
@@ -65,14 +65,8 @@ export default function UserPasswordPage() {
   const { user } = useAuth();
   const [targetUserId, setTargetUserId] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const queryClient = useQueryClient();
-  // Both change the Users table's סיסמה column: a link turns "ממתין לשינוי" on, a
-  // password set here turns it off. Not mounted here, so this only marks it stale.
-  const invalidateUsers = () => {
-    void queryClient.invalidateQueries({ queryKey: referenceDataQueries.users().queryKey });
-  };
-  const setPassword = trpc.auth.adminSetPassword.useMutation({ onSuccess: invalidateUsers });
-  const resetPassword = trpc.auth.adminResetPassword.useMutation({ onSuccess: invalidateUsers });
+  const setPassword = trpc.auth.adminSetPassword.useMutation();
+  const resetPassword = trpc.auth.adminResetPassword.useMutation();
 
   // Readable by backoffice through the "profiles_select_backoffice" policy.
   // The contact-person picker's directory: the same columns, so one entry.

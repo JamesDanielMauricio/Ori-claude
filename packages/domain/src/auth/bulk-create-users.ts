@@ -25,6 +25,10 @@ export type BulkCreateUserResult =
 
 export interface BulkCreateUsersInput {
   rows: BulkCreateUserInput[];
+  // Where each link lands once Supabase has verified it: /change-password,
+  // the same as the admin-mediated reset (admin-reset-password.ts). Supabase
+  // honours only an address on the project's redirect allow-list.
+  redirectTo?: string | undefined;
 }
 
 // Admin provisioning of new accounts — grounded in the PRD's documented
@@ -33,10 +37,11 @@ export interface BulkCreateUsersInput {
 // (single-use, time-limited, verified by Supabase itself) rather than any
 // password we generate and hand out ourselves — there is no plaintext
 // credential anywhere in this flow, unlike the PRD's `created_pass_text`
-// bug (R1/R6). `must_change_password` forces the first sign-in to end at
-// the change-password screen regardless of how the account was reached.
+// bug (R1/R6). The link lands on /change-password (`redirectTo`), where the
+// person chooses their password; nobody is forced there after signing in.
 export async function bulkCreateUsers({
   rows,
+  redirectTo,
 }: BulkCreateUsersInput): Promise<BulkCreateUserResult[]> {
   const supabase = createServiceRoleClient();
   const results: BulkCreateUserResult[] = new Array(rows.length);
@@ -104,6 +109,7 @@ export async function bulkCreateUsers({
       const { data: link, error: linkError } = await supabase.auth.admin.generateLink({
         type: "recovery",
         email,
+        ...(redirectTo ? { options: { redirectTo } } : {}),
       });
       if (linkError || !link) {
         throw new Error(linkError?.message ?? "generateLink returned no link");
@@ -114,7 +120,6 @@ export async function bulkCreateUsers({
         companyId: row.companyId,
         role: row.role,
         displayName: row.displayName,
-        mustChangePassword: true,
       });
 
       results[index] = {

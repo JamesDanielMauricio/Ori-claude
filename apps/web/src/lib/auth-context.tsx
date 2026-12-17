@@ -20,7 +20,6 @@ export interface AuthProfile {
   displayName: string;
   companyId: string;
   companyName: string | null;
-  mustChangePassword: boolean;
   // False when the user's company is inactive (migration 0088): the database
   // then refuses them everything, and the route guard signs them out with
   // INACTIVE_ACCOUNT_MESSAGE rather than show screens that cannot load.
@@ -45,9 +44,9 @@ export interface AuthState {
   profile: AuthProfile | null;
   loading: boolean;
   // Forces a re-read of the `profiles` row for the current user. Needed
-  // because this context is now what the route guard reads: anything that
-  // writes to the caller's own profile row has to tell the context, or the
-  // guard keeps deciding on the pre-write copy. See change-password.tsx.
+  // because this context is what the route guard and the screens read:
+  // anything that writes to the caller's own profile row has to tell the
+  // context, or they keep using the pre-write copy. See profile.tsx.
   refreshProfile: () => Promise<void>;
 }
 
@@ -184,9 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retryOnClockSkew(() =>
         createClient()
           .from("profiles")
-          .select(
-            "role, display_name, company_id, must_change_password, companies!company_id(name)",
-          )
+          .select("role, display_name, company_id, companies!company_id(name)")
           .eq("user_id", user.id)
           .single(),
       ),
@@ -208,7 +205,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             displayName: data.display_name,
             companyId: data.company_id,
             companyName: data.companies?.name ?? null,
-            mustChangePassword: data.must_change_password,
             accountActive,
           }
         : null,

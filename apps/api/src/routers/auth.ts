@@ -17,9 +17,11 @@ import { z } from "zod";
 import { backofficeProcedure, router } from "../trpc";
 import { toTRPCError } from "../trpc-errors";
 
-// Where a reset link lands after Supabase verifies it: /change-password on
-// the site the admin is using, taken from the request's Origin header — the
-// same page the self-service reset (reset-password.tsx) sends people to.
+// Where a reset or bulk-import link lands after Supabase verifies it:
+// /change-password on the site the admin is using, taken from the request's
+// Origin header — the same page the self-service reset (reset-password.tsx)
+// sends people to. The link is what brings them there: nobody is sent to
+// /change-password after signing in (forced change removed 2026-12-18).
 //
 // SECURITY: this only chooses a redirect target, and Supabase itself ignores
 // any target not on the project's redirect allow-list (falling back to the
@@ -38,8 +40,8 @@ function changePasswordUrl(origin: string | undefined): string | undefined {
   }
 }
 
-// Everything else (sign-in, sign-out, session, forced/voluntary password
-// change, self-service reset) is pure supabase-js calls made directly from
+// Everything else (sign-in, sign-out, session, password change,
+// self-service reset) is pure supabase-js calls made directly from
 // apps/web — no API round-trip needed, since Supabase IS the identity
 // provider. This router only holds the two operations that require the
 // service-role key (bypassing Row Level Security) and therefore must run
@@ -62,9 +64,12 @@ export const authRouter = router({
           .max(200),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       try {
-        return await bulkCreateUsers({ rows: input.rows });
+        return await bulkCreateUsers({
+          rows: input.rows,
+          redirectTo: changePasswordUrl(ctx.req?.headers?.origin),
+        });
       } catch (error) {
         throw toTRPCError(error);
       }
@@ -125,8 +130,8 @@ export const authRouter = router({
 
   // The office sets a user's password itself and tells them what it is: no
   // WhatsApp needed, and as short as 4 characters (the last 4 digits of their
-  // phone, say). Signs the user out everywhere and clears their "temporary
-  // password" flag; see packages/domain/src/auth/admin-set-password.ts.
+  // phone, say). Signs the user out everywhere; see
+  // packages/domain/src/auth/admin-set-password.ts.
   // Allows: a signed-in backoffice user only, for any account but their own.
   // Protects against: anyone else setting a password on someone's account.
   // `backofficeProcedure` rejects them before the database write runs.

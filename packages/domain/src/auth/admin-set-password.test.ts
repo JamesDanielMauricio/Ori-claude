@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@ori/db";
-import { profiles } from "@ori/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { adminSetPassword } from "./admin-set-password";
@@ -28,11 +27,6 @@ async function sessionCount(userId: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-async function mustChangePassword(userId: string): Promise<boolean | undefined> {
-  const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-  return profile?.mustChangePassword;
-}
-
 function newPassword(): string {
   return `Office-Set-${randomUUID()}`;
 }
@@ -44,14 +38,10 @@ describe("adminSetPassword", () => {
     await runCleanup(cleanupFns);
   });
 
-  async function signedInTarget(options: { mustChangePassword?: boolean } = {}) {
+  async function signedInTarget() {
     const company = await createTestCompany();
     cleanupFns.push(() => deleteTestCompany(company.id));
-    const target = await createTestProfile({
-      companyId: company.id,
-      role: "customer",
-      mustChangePassword: options.mustChangePassword ?? false,
-    });
+    const target = await createTestProfile({ companyId: company.id, role: "customer" });
     cleanupFns.push(() => deleteTestUser(target.userId));
     const targetClient = await signInTestUser(target.email, target.password);
     return { target, targetClient };
@@ -73,18 +63,6 @@ describe("adminSetPassword", () => {
       /failed to sign in/,
     );
     await expect(signInTestUser(target.email, password)).resolves.toBeDefined();
-  }, 30000);
-
-  it("clears the temporary-password flag: the password the office set is the one they keep", async () => {
-    const { target } = await signedInTarget({ mustChangePassword: true });
-
-    await adminSetPassword({
-      targetUserId: target.userId,
-      actorUserId: randomUUID(),
-      password: newPassword(),
-    });
-
-    expect(await mustChangePassword(target.userId)).toBe(false);
   }, 30000);
 
   // The office hands out 4-digit passwords (the last 4 digits of the phone),
