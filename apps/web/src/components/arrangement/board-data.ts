@@ -712,8 +712,13 @@ export function buildBoard({
  * Hiding such a line would hide real arrangements. (leftover_pallets is what
  * was carried in on every day, closed ones included — migration 0070 moved the
  * end-of-day figure to its own column.)
+ *
+ * The products screen (matrix-data.ts's buildMatrix) uses the same test to
+ * decide which growers a product row chooses between.
  */
-export function hasSupply(line: GrowerPickLine): boolean {
+export function hasSupply(
+  line: Pick<GrowerPickLine, "picked" | "leftover" | "allocated">,
+): boolean {
   return line.picked + line.leftover > 0 || line.allocated > 0;
 }
 

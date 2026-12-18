@@ -179,7 +179,7 @@ describe("buildMatrix product rows", () => {
     expect(row.ordered).toBe(3);
   });
 
-  it("is expandable only when two or more growers picked the variety", () => {
+  it("is expandable only when two or more growers have the variety", () => {
     expect(rowFor(lemon.id).expandable).toBe(true);
     expect(rowFor(lemon.id).growers).toHaveLength(2);
     expect(rowFor(lychee.id).expandable).toBe(false);
@@ -201,6 +201,111 @@ describe("buildMatrix product rows", () => {
     const row = rowFor(lychee.id);
     expect(row.cells).toBe(row.growers[0]!.cells);
     expect(row.cells[0]!.ordered).toBe(5);
+  });
+});
+
+// Starting the day gives every grower a blank line for each in-season product,
+// so a variety one grower has stock of usually has lines of other growers'
+// too, at zero. Those lines are not growers to choose between (user,
+// 2026-12-19): the row is the one stocked grower's, as if no one else had a
+// line.
+describe("buildMatrix growers with no stock", () => {
+  const GROWER_C = "grower-c";
+  const withC = [...companies, { id: GROWER_C, name: "שמאי", default_pickup_time: null }];
+
+  function pickOfC(...lines: ReturnType<typeof pickLine>[]): BoardPick {
+    return {
+      id: "pick-c",
+      grower_company_id: GROWER_C,
+      status: "submitted",
+      pickup_time: null,
+      daily_pick_products: lines,
+    };
+  }
+
+  function rowWith(
+    extraPick: BoardPick,
+    varietyId: string,
+    extraRecords: BoardRecord[] = [],
+  ): MatrixProductRow {
+    const matrix = buildMatrix({
+      picks: [...picks, extraPick],
+      orders,
+      records: [...records, ...extraRecords],
+      companies: withC,
+    });
+    const row = matrix.rows.find((candidate) => candidate.varietyId === varietyId);
+    if (!row) throw new Error(`no row for ${varietyId}`);
+    return row;
+  }
+
+  it("leaves out a grower with no stock, so one stocked grower is a plain row", () => {
+    const row = rowWith(pickOfC(pickLine("line-c-lychee", "pick-c", lychee, 0)), lychee.id);
+    expect(row.expandable).toBe(false);
+    expect(row.growers.map((grower) => grower.growerId)).toEqual([GROWER_A]);
+    expect(row.cells).toBe(row.growers[0]!.cells);
+    // Typed into directly, onto the stocked grower's line.
+    expect(cellTarget(row, 0, build().columns)?.pickLineId).toBe("line-a-lychee");
+    expect(soleGrowerName(row)).toBe("אברהמי אהוד");
+  });
+
+  it("counts a grower whose only stock is carried in", () => {
+    const row = rowWith(pickOfC(pickLine("line-c-lychee", "pick-c", lychee, 0, 1)), lychee.id);
+    expect(row.expandable).toBe(true);
+    expect(row.growers).toHaveLength(2);
+  });
+
+  it("counts a grower with no stock left who has pallets arranged", () => {
+    // Never hidden: pallets already given away stay on screen.
+    const row = rowWith(pickOfC(pickLine("line-c-lychee", "pick-c", lychee, 0)), lychee.id, [
+      {
+        id: "record-c",
+        daily_pick_product_id: "line-c-lychee",
+        daily_order_product_id: "ol-1-lychee",
+        customer_company_id: CUSTOMER_1,
+        quantity_pallets: 1,
+        price: null,
+        price_type: null,
+      },
+    ]);
+    expect(row.expandable).toBe(true);
+    expect(row.growers.map((grower) => grower.growerId)).toEqual([GROWER_A, GROWER_C]);
+  });
+
+  it("keeps two stocked growers to choose between, leaving out the empty one", () => {
+    const row = rowWith(pickOfC(pickLine("line-c-lemon", "pick-c", lemon, 0)), lemon.id);
+    expect(row.expandable).toBe(true);
+    expect(row.growers.map((grower) => grower.growerId)).toEqual([GROWER_A, GROWER_B]);
+  });
+
+  it("keeps every grower of a variety no one has stock of, as before", () => {
+    const empty = {
+      id: "variety-empty",
+      name: "אשכולית",
+      family_id: "family-empty",
+      product_families: { name: "אשכולית", image_url: null },
+    };
+    const matrix = buildMatrix({
+      picks: [
+        ...picks,
+        pickOfC(pickLine("line-c-empty", "pick-c", empty, 0)),
+        {
+          id: "pick-d",
+          grower_company_id: GROWER_B,
+          status: "submitted",
+          pickup_time: null,
+          daily_pick_products: [pickLine("line-d-empty", "pick-d", empty, 0)],
+        },
+      ],
+      orders,
+      records,
+      companies: withC,
+    });
+    const row = matrix.rows.find((candidate) => candidate.varietyId === empty.id)!;
+    // Nothing to tell apart by stock, so the lines stay as they were: one
+    // grower's stock can still be entered here from its row.
+    expect(row.growers).toHaveLength(2);
+    expect(row.expandable).toBe(true);
   });
 });
 

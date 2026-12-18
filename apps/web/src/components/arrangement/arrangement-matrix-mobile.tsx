@@ -242,7 +242,7 @@ function ProductCard({
 
       {open && (
         <div className="border-t border-border/70 bg-surface-muted/40 px-3 py-3">
-          {/* Two or more growers picked this variety — the same rule
+          {/* Two or more growers have supply of this variety — the same rule
               matrix-data.ts's `expandable` encodes for the desktop grid — so
               there's no single lot to write against until one is picked. */}
           {row.expandable ? (
