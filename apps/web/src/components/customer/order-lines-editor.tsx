@@ -452,9 +452,8 @@ function OrderLinesEditorBody({
         void queryClient.invalidateQueries({ queryKey: commentQueryKey });
       }
       showToast(`השליחה נכשלה: ${errorMessage(error)}`, "error");
-      // Closed on every failure, as PickLinesEditor's confirmation is: toasts
-      // render below the browser's top layer, where the modal lives, so the
-      // reason would sit unreadable behind its backdrop. Nothing is lost —
+      // Closed on every failure, as PickLinesEditor's confirmation is: the
+      // customer has to go back and fix the order, and nothing is lost —
       // the draft stays, and "שמור" opens the review again. For a closed
       // shop there is also nothing left to confirm: the page is turning
       // read-only underneath.
