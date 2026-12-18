@@ -60,6 +60,9 @@ function takesPrice(priceType: PriceType | ""): boolean {
 // (the PRD's own "arrangement records" view, and what gets checked before
 // Close Arrangement), and editing a record's price/price type directly.
 // Collapsed by default so it costs nothing when it isn't wanted.
+//
+// Hidden for now (2026-12-18): the screen leaves it out while
+// SHOW_RECORDS_TABLE in routes/backoffice/arrangement.tsx is false.
 export function ArrangementRecordsSection({
   records,
   editable,

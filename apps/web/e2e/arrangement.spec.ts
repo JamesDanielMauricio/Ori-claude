@@ -91,9 +91,7 @@ test.describe("Backoffice — arrangement workspace", () => {
     // non-ordering customer writes a quantity and no price, and
     // close_arrangement fills that in from the product. (A product with no
     // price no longer stops the close — migration 0065 — it just leaves the
-    // record's price empty.) Deliberately NOT the 12.5 typed into the records
-    // table below, so the assertion that the typed price survives a
-    // quantity-only press still proves something.
+    // record's price empty.)
     const grower = await createTestGrowerWithProduct({ price: 9.9 });
     cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
     // The board addresses growers by name — see selectGrowerProduct.
@@ -318,35 +316,12 @@ test.describe("Backoffice — arrangement workspace", () => {
     await selectGrowerProduct(page, growerName);
     await expect(page.getByRole("group", { name: "חולק" })).toContainText("5");
     await expect(page.getByRole("group", { name: "נותר" })).toContainText("5");
-
-    // The records table is collapsed by default now that the board above is
-    // the working surface — it has to be opened before it can be read.
-    await page.getByRole("button", { name: /רשומות סידור/ }).click();
-    await expect(page.getByLabel("כמות משטחים", { exact: true })).toHaveValue("5");
-
-    // The matrix writes quantities and nothing else — pricing is
-    // close_arrangement's job, or a deliberate edit here. Setting one now is
-    // what gives the COALESCE assertion further down something to survive.
-    // `exact` because the sidebar's always-present Business Day Panel carries
-    // a "לקוחות מורשים רואים מחירים" checkbox, and getByLabel matches on
-    // substring — same collision reference-data-products.spec.ts handles.
-    //
-    // Scoped to the records table on top of that: PriceEditDialog stays
-    // mounted while closed, and its own field is labelled exactly "מחיר" too,
-    // so even the exact match resolves to two inputs. getByLabel does not
-    // filter by visibility, so being closed does not take it out of the
-    // running.
-    const recordPrice = page.locator("table").getByLabel("מחיר", { exact: true });
-    await expect(recordPrice).toHaveValue("");
-    await recordPrice.fill("12.5");
-    await page.getByRole("button", { name: "שמור", exact: true }).click();
-    await expect(page.getByText("השיוך עודכן.")).toBeVisible();
-    await expect(recordPrice).toHaveValue("12.5");
-
-    // Toggling the view mode re-sorts the same underlying records table —
-    // it must still show the one record, not clear it.
-    await page.getByRole("button", { name: "לפי מגדל" }).click();
-    await expect(page.getByLabel("כמות משטחים", { exact: true })).toHaveValue("5");
+    // The "רשומות סידור" table is hidden for now (SHOW_RECORDS_TABLE in
+    // arrangement.tsx), so its steps are gone from here: they read the 5 in
+    // the table, typed a price of 12.5 on the record and switched the table
+    // to "לפי מגדל". That a quantity-only ✓ keeps a record's price is now a
+    // database test (arrangement.test.ts, "arrange_to_customer keeps the
+    // price…").
 
     // --- ✓ / ✎ on a customer who ordered the selected product ---
     // A row with a record already written starts idle: pencil showing, box
@@ -363,14 +338,6 @@ test.describe("Backoffice — arrangement workspace", () => {
     await expect(page.getByRole("group", { name: "חולק" })).toContainText("4");
     // Saved rows go back to idle.
     await expect(page.getByRole("button", { name: "ערוך סידור עבור לקוח בדיקה" })).toBeVisible();
-
-    // The price must survive a quantity-only press. arrange_to_customer
-    // COALESCEs price onto the existing record rather than assigning it, so
-    // the 12.5 set in the records table above is still there — a plain
-    // assignment would have blanked it and nothing on the board would have
-    // shown that it had.
-    await expect(page.getByLabel("כמות משטחים", { exact: true })).toHaveValue("4");
-    await expect(recordPrice).toHaveValue("12.5");
 
     // A refused quantity must not be left sitting in the box. Only 10 were
     // picked, so 99 over-allocates and the RPC raises P0009; the row has
