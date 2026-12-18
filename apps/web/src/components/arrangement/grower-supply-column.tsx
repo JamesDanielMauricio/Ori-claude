@@ -8,6 +8,7 @@ import {
   formatPallets,
   formatPickupTime,
   growerCarries,
+  growerHasStock,
   type GrowerFamilyGroup,
   type GrowerSupply,
   listedFamilies,
@@ -26,10 +27,11 @@ import { GrowerFinder } from "./grower-finder";
 // different lots with two different remaining balances.
 //
 // Collapsed by default, because the column's first job is the roll-call —
-// who is coming, when, and is anything of theirs still unallocated. Those who
-// sent their pick come first, then the rest, each by name (see buildBoard),
-// so a grower is quick to find, and the חיפוש מגדל… dropdown at the top jumps
-// straight to one.
+// who is coming, when, and is anything of theirs still unallocated. Every
+// grower on the day is in it: those with stock first (the ones who sent their
+// pick, then the rest), then those with none, in white, each part by name (see
+// buildBoard), so a grower is quick to find, and the חיפוש מגדל… dropdown at
+// the top jumps straight to one.
 
 export function GrowerSupplyColumn({
   growers,
@@ -211,12 +213,13 @@ export function GrowerSupplyColumn({
 
 type RowTone = "sent" | "stock" | "none";
 
-// Where a grower stands today, for their row colour: sent their pick, has
-// stock (picked or carried in) but hasn't sent it, or neither — a grower
-// listed only for pallets already arranged from them.
+// Where a grower stands today, for their row colour. With stock (picked or
+// carried in): green once they sent their pick, orange until then (client,
+// 2026-12-16). With no stock: white, whether they sent their pick or not
+// (user, 2026-12-18). Those rows are listed last (see buildBoard).
 function rowTone(grower: GrowerSupply): RowTone {
-  if (grower.submitted) return "sent";
-  return grower.picked + grower.leftover > 0 ? "stock" : "none";
+  if (!growerHasStock(grower)) return "none";
+  return grower.submitted ? "sent" : "stock";
 }
 
 // The tinted rows go a shade lighter under the pointer; a white row greys.
@@ -276,7 +279,8 @@ function GrowerRow({
     >
       {/* Coloured by where the grower stands today (client, 2026-12-16):
           green once they sent their pick, orange while they have stock but
-          haven't sent it, white with neither. The colour stays put while the
+          haven't sent it, white with no stock, sent or not (user,
+          2026-12-18). The colour stays put while the
           card is open — an open card used to turn its row green, which would
           now read as "sent"; the turned, green chevron shows it is open. */}
       <div

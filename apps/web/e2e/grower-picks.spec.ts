@@ -262,8 +262,9 @@ test.describe("Grower — daily picking input", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "שעת איסוף 05:45" })).toBeVisible();
 
-    // Some stock, or the office's board leaves the grower out (סידור לפי
-    // מגדל lists only growers with stock today, client 2026-12-16).
+    // Some stock, so שמור opens the review popup the next step answers: an
+    // empty pick is saved without it. (A grower with no stock is on the
+    // office's board too, since 2026-12-18, in white.)
     await page.locator("main").getByRole("button", { expanded: false }).click();
     await page.getByLabel("משטחים שנקטפו").fill("2");
 
