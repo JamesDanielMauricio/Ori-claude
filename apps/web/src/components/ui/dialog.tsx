@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { markDialogOpen } from "@/lib/open-dialogs";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 
 import { Icon } from "./icon";
@@ -79,6 +80,16 @@ export function Dialog({
       element.close();
     }
   }, [present]);
+
+  // Tells the toasts which popup is on top, so they mount inside it and show
+  // above its backdrop (lib/open-dialogs.ts). Keyed on `open`, not `present`:
+  // a closing popup stops hosting them as soon as it starts to fade. Declared
+  // after the effect above, so showModal() has already run when it does.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!open || !element) return;
+    return markDialogOpen(element);
+  }, [open]);
 
   // Escape. Left alone, the browser closes the dialog on the spot, skipping
   // the exit animation. Cancelling that and asking the caller to close
