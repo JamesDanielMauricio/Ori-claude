@@ -505,6 +505,12 @@ function OrderLinesEditorBody({
   // limit shown beside it. A line over it would have the server refuse the
   // whole send, losing every other change in it; the customer is told which
   // lines to lower instead, and the confirmation does not open.
+  //
+  // An order with every quantity at 0 is sent at once, with no review: the
+  // review would have nothing to list but "ההזמנה ריקה" (owner's request,
+  // 2026-12-18). Setting every line to 0 is how an order is cleared, so the
+  // press is already the decision. The bar's "שומר…" (`saving` below) shows
+  // the send under way, and the "ההזמנה נשלחה." toast that it landed.
   function handleSave() {
     if (showsLimit) {
       const over = linesOverLimit(orderRows, draft);
@@ -513,6 +519,10 @@ function OrderLinesEditorBody({
         showToast(`הכמות גדולה מהמקסימום שאפשר להזמין כרגע: ${names}.`, "error");
         return;
       }
+    }
+    if (filledProductCount === 0) {
+      handleConfirmSubmit();
+      return;
     }
     setConfirmOpen(true);
   }
@@ -640,6 +650,10 @@ function OrderLinesEditorBody({
       {!readOnly && (
         <ActionBar
           dirty={dirty}
+          // Greys both buttons and shows "שומר…" while a send is under way:
+          // the only feedback an empty order's send has, as it skips the
+          // review and its "שולח…" button (handleSave).
+          saving={submitting}
           // Sticky on every host, the customer's own screen included: this
           // is exactly the "several hundred rows" case ActionBar's sticky
           // comment describes — "שמור" sitting under the whole catalogue
