@@ -5,6 +5,7 @@ import {
   findPickLine,
   growerCarries,
   customerMatchesSearch,
+  growerHasStock,
   growerMatchesSearch,
   hasSupply,
   listedFamilies,
@@ -87,7 +88,7 @@ const pickA: BoardPick = {
 
 // A second grower with a blank line for the same lemon — to tell growers apart
 // by what they hold rather than by what they are assigned. The trepak gives
-// them some stock, so they stay in the column (a grower with none leaves it).
+// them some stock.
 const pickB: BoardPick = {
   id: "pick-b",
   grower_company_id: GROWER_B,
@@ -135,6 +136,18 @@ describe("hasSupply", () => {
     // A line served wholly from carried-in stock ends a closed day like this
     // (close_out_pick_leftovers), and the history view still has to show it.
     expect(hasSupply(line({ picked: 0, leftover: 0, allocated: 5 }))).toBe(true);
+  });
+});
+
+// What decides a grower's place at the end of the column, in white.
+describe("growerHasStock", () => {
+  it("is true for pallets picked or carried in, half a pallet included", () => {
+    expect(growerHasStock({ picked: 2, leftover: 0 })).toBe(true);
+    expect(growerHasStock({ picked: 0, leftover: 0.5 })).toBe(true);
+  });
+
+  it("is false with nothing picked or carried in", () => {
+    expect(growerHasStock({ picked: 0, leftover: 0 })).toBe(false);
   });
 });
 
@@ -188,13 +201,13 @@ describe("listedFamilies", () => {
   });
 
   it("lists nothing for a grower with no supply at all", () => {
-    // Such a grower is no longer on the board at all (see "leaves out a
-    // grower whose lines are all blank"), so the families are blanked here.
-    const blankFamilies = build([pickA]).growers[0]!.families.map((family) => ({
-      ...family,
-      lines: family.lines.map((l) => ({ ...l, picked: 0, leftover: 0, allocated: 0, remaining: 0 })),
-    }));
-    expect(listedFamilies(blankFamilies)).toEqual([]);
+    const blank: BoardPick = {
+      ...pickA,
+      daily_pick_products: pickA.daily_pick_products.map((l) =>
+        pickLine(l.id, "pick-a", l.product_varieties!, 0, 0),
+      ),
+    };
+    expect(listedFamilies(build([blank]).growers[0]!.families)).toEqual([]);
   });
 
   it("still lists a line with pallets arranged against it after its supply has gone to 0", () => {
@@ -259,8 +272,7 @@ describe("markSelected", () => {
 describe("the board data underneath stays whole", () => {
   // Hiding a blank line from a card must not change what the screen computes
   // from it: the selection resolves against the full board, the totals add up
-  // the same. (A grower with no supply at all is a different matter: they
-  // leave the column, as the last tests here show.)
+  // the same, and a grower with nothing yet is still on the roll-call.
   it("still resolves a selection on a blank line", () => {
     const board = build([pickA]);
     const found = findPickLine(board, "line-a-lemon-123");
@@ -275,13 +287,15 @@ describe("the board data underneath stays whole", () => {
     expect(grower.allocated).toBe(0);
   });
 
-  it("leaves out a grower whose lines are all blank (client, 2026-12-16)", () => {
+  // User, 2026-12-18 (from 2026-12-16 such a grower was left out).
+  it("keeps a grower whose lines are all blank, after the growers with stock", () => {
+    // אברהמי אהוד comes first by name, so only having no stock puts them last.
     const blank: BoardPick = {
-      ...pickB,
-      daily_pick_products: [pickLine("line-b", "pick-b", lemon100, 0, 0)],
+      ...pickA,
+      daily_pick_products: [pickLine("line-a", "pick-a", lemon100, 0, 0)],
     };
-    const board = build([pickA, blank]);
-    expect(board.growers.map((g) => g.growerId)).toEqual([GROWER_A]);
+    const board = build([blank, pickB]);
+    expect(board.growers.map((g) => g.growerId)).toEqual([GROWER_B, GROWER_A]);
   });
 
   it("keeps a grower with only half a pallet", () => {
@@ -401,6 +415,8 @@ describe("growers column order", () => {
     time: string | null;
     status?: string;
     submittedAt?: string | null;
+    /** Pallets picked on the grower's one line; 1 unless given. */
+    picked?: number;
   };
   const board = (rows: Row[]) =>
     buildBoard({
@@ -410,7 +426,9 @@ describe("growers column order", () => {
         status: row.status ?? "submitted",
         submitted_at: row.submittedAt ?? (row.status === undefined ? "2026-12-16T05:00:00Z" : null),
         pickup_time: row.time,
-        daily_pick_products: [pickLine(`line-${row.id}`, `pick-${row.id}`, lemon100, 1, 0)],
+        daily_pick_products: [
+          pickLine(`line-${row.id}`, `pick-${row.id}`, lemon100, row.picked ?? 1, 0),
+        ],
       })),
       orders: [],
       records: [],
@@ -428,6 +446,20 @@ describe("growers column order", () => {
         { id: "g-4", name: "שמש", time: null, status: "submitted", submittedAt: "2026-12-16T04:00:00Z" },
       ]),
     ).toEqual(["גולדי|g-3", "שמש|g-4", "אבי|g-2", "תמר|g-1"]);
+  });
+
+  // User, 2026-12-18: the growers with no stock are listed too, after all
+  // those with some. Their rows are all white, so among themselves they go
+  // by name alone, with no sent-first part.
+  it("lists the growers with no stock last, by name, whether or not they sent their pick", () => {
+    expect(
+      order([
+        { id: "g-1", name: "שמש", time: null, status: "submitted", submittedAt: "2026-12-18T05:00:00Z", picked: 0 },
+        { id: "g-2", name: "אבי", time: null, status: "draft", picked: 0 },
+        { id: "g-3", name: "גולדי", time: null, status: "draft" },
+        { id: "g-4", name: "תמר", time: null, status: "submitted", submittedAt: "2026-12-18T05:00:00Z" },
+      ]),
+    ).toEqual(["תמר|g-4", "גולדי|g-3", "אבי|g-2", "שמש|g-1"]);
   });
 
   // The truck closes a pick without touching submitted_at, and reopening it
