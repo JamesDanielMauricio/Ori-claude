@@ -69,8 +69,8 @@ test.describe("Backoffice — arrangement workspace", () => {
     await growerCard.locator("button[aria-pressed]").first().click();
   }
 
-  // Longer than the 30s default: this walks the board, the matrix, the
-  // records table, both pencils and the close, and deliberately sits out one
+  // Longer than the 30s default: this walks the board, the matrix, both
+  // pencils and the close, and deliberately sits out one
   // toast's full lifetime (see the "+ pushes surplus" section). Against the
   // hosted project from a developer machine every round trip is a real
   // network hop, which left the run already close to 30s before that wait
