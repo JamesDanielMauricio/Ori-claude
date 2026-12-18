@@ -12,6 +12,7 @@ import {
   orderByRanks,
   orderedOnly,
   productColumnWidth,
+  productsToSuggest,
   rankByAvailable,
   soleGrowerName,
   type MatrixProductRow,
@@ -524,6 +525,84 @@ describe("flattenMatrixRows", () => {
   it("ignores an expanded id for a row that cannot expand", () => {
     const { rows } = build();
     expect(flattenMatrixRows(rows, new Set([lychee.id]))).toHaveLength(2);
+  });
+});
+
+// What "הצע סידור" lists for approval (user, 2026-12-19): of the products a
+// search left on screen, those with an order and stock still free.
+describe("productsToSuggest", () => {
+  it("lists the products with an order and free stock, by family", () => {
+    expect(
+      productsToSuggest(build().rows).map((family) => ({
+        familyName: family.familyName,
+        varieties: family.products.map((row) => row.varietyId),
+      })),
+    ).toEqual([
+      { familyName: "לימון", varieties: [lemon.id] },
+      { familyName: "ליצ׳י", varieties: [lychee.id] },
+    ]);
+  });
+
+  it("leaves out a product nobody ordered", () => {
+    const unordered = { ...rowFor(lychee.id), ordered: 0 };
+    expect(productsToSuggest([rowFor(lemon.id), unordered]).flatMap((f) => f.products)).toEqual([
+      rowFor(lemon.id),
+    ]);
+  });
+
+  it("leaves out a product with no stock free", () => {
+    const lemons = rowFor(lemon.id);
+    const allGiven = {
+      ...lemons,
+      available: 0,
+      growers: lemons.growers.map((grower) => ({ ...grower, available: 0 })),
+    };
+    expect(productsToSuggest([allGiven, rowFor(lychee.id)]).flatMap((f) => f.products)).toEqual([
+      rowFor(lychee.id),
+    ]);
+  });
+
+  it("leaves out a product whose free stock is all on closed picks", () => {
+    // The truck: nothing is arranged off a closed pick, so the engine proposes
+    // nothing from it (dayToPropose), and listing it would promise a suggestion
+    // that never comes.
+    const lemons = rowFor(lemon.id);
+    const allClosed = { ...lemons, growers: lemons.growers.map((g) => ({ ...g, closed: true })) };
+    const oneOpen = {
+      ...lemons,
+      growers: lemons.growers.map((g, index) => ({ ...g, closed: index === 0 })),
+    };
+    expect(productsToSuggest([allClosed])).toEqual([]);
+    expect(productsToSuggest([oneOpen]).flatMap((f) => f.products)).toEqual([oneOpen]);
+  });
+
+  it("leaves out a product whose open picks have nothing free", () => {
+    const lemons = rowFor(lemon.id);
+    // Grower A's lot is open but fully given; grower B's still has stock but is closed.
+    const row = {
+      ...lemons,
+      growers: [
+        { ...lemons.growers[0]!, available: 0 },
+        { ...lemons.growers[1]!, closed: true },
+      ],
+    };
+    expect(productsToSuggest([row])).toEqual([]);
+  });
+
+  it("keeps a family's products together, in catalog order, whatever order the grid is in", () => {
+    const second = {
+      ...rowFor(lemon.id),
+      key: "variety-lemon-2",
+      varietyId: "variety-lemon-2",
+      varietyName: "לימון 80",
+    };
+    const families = productsToSuggest([rowFor(lemon.id), rowFor(lychee.id), second]);
+    expect(families.map((family) => family.familyName)).toEqual(["לימון", "ליצ׳י"]);
+    expect(families[0]!.products.map((row) => row.varietyName)).toEqual(["לימון 100", "לימון 80"]);
+  });
+
+  it("is empty when nothing qualifies", () => {
+    expect(productsToSuggest([])).toEqual([]);
   });
 });
 

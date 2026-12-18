@@ -537,14 +537,7 @@ export function buildMatrix({
         cells,
       };
     })
-    // Family first, then variety — the same catalog order the board's
-    // product strip uses, so the two screens list the day's stock the same
-    // way instead of each in an order of its own.
-    .sort(
-      (a, b) =>
-        a.familyName.localeCompare(b.familyName, "he") ||
-        a.varietyName.localeCompare(b.varietyName, "he"),
-    );
+    .sort(byCatalogOrder);
 
   return { columns, rows };
 }
@@ -632,6 +625,50 @@ export function orderByRanks(
  * phrase against one name at a time found nothing. A one-word search, or a
  * phrase inside one name ("לימון 100"), matches exactly as it did.
  */
+/**
+ * Family first, then variety — the same catalog order the board's product
+ * strip uses, so the two screens list the day's stock the same way instead of
+ * each in an order of its own. The grid's rows are in it (buildMatrix), and so
+ * is what "הצע סידור" lists (productsToSuggest).
+ */
+function byCatalogOrder(
+  a: Pick<MatrixProductRow, "familyName" | "varietyName">,
+  b: Pick<MatrixProductRow, "familyName" | "varietyName">,
+): number {
+  return (
+    a.familyName.localeCompare(b.familyName, "he") ||
+    a.varietyName.localeCompare(b.varietyName, "he")
+  );
+}
+
+/** One family of the products "הצע סידור" lists for approval. */
+export interface FamilyToSuggest {
+  familyName: string;
+  products: MatrixProductRow[];
+}
+
+/**
+ * What "הצע סידור" will propose for, out of the product rows a search left on
+ * screen (user, 2026-12-19): those somebody ordered that still have stock
+ * free on a pick that is not closed. Free stock on a closed pick (the truck)
+ * does not count: nothing is arranged off one, so the engine proposes nothing
+ * from it (dayToPropose), and listing it would promise a suggestion that never
+ * comes. For any other product there is nothing the engine could propose.
+ * Listed by family, in catalog order whatever order the grid is in (the זמין
+ * sort), for the distributor to approve before anything is proposed.
+ */
+export function productsToSuggest(rows: readonly MatrixProductRow[]): FamilyToSuggest[] {
+  const suggestable = (row: MatrixProductRow) =>
+    row.ordered > 0 && row.growers.some((grower) => !grower.closed && grower.available > 0);
+  const families: FamilyToSuggest[] = [];
+  for (const row of rows.filter(suggestable).sort(byCatalogOrder)) {
+    const last = families.at(-1);
+    if (last?.familyName === row.familyName) last.products.push(row);
+    else families.push({ familyName: row.familyName, products: [row] });
+  }
+  return families;
+}
+
 export function filterMatrixRows(rows: MatrixProductRow[], query: string): MatrixProductRow[] {
   const words = query.toLocaleLowerCase("he").split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;

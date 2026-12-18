@@ -863,6 +863,63 @@ describe("proposeForDay", () => {
     ).toEqual(proposeForDay({ tradeDate, picks, orders, records: [], learnedFrom }));
   });
 
+  // "הצע סידור" runs on the products a search left on screen (user,
+  // 2026-12-19): the others get nothing, and what the listed ones get is what
+  // the whole day would have given them, since one product's stock never
+  // feeds another's.
+  describe("given the products to propose for", () => {
+    const withLemon: BoardPick[] = [
+      {
+        ...picks[0]!,
+        daily_pick_products: [
+          ...picks[0]!.daily_pick_products,
+          {
+            id: "line-a-lemon",
+            daily_pick_id: "pick-a",
+            product_variety_id: LEMON,
+            pallets_picked: 1,
+            leftover_pallets: 0,
+            comment: null,
+            product_varieties: variety(LEMON),
+          },
+        ],
+      },
+    ];
+    const lemonOrders: BoardOrder[] = orders.map((order) => ({
+      ...order,
+      daily_order_products: [
+        ...order.daily_order_products,
+        {
+          id: `ol-${order.customer_company_id}-lemon`,
+          daily_order_id: order.id,
+          product_variety_id: LEMON,
+          pallets_ordered: 1,
+          comment: null,
+          product_varieties: variety(LEMON),
+        },
+      ],
+    }));
+    const day = { tradeDate, picks: withLemon, orders: lemonOrders, records: [], learnedFrom };
+    const varietiesOf = (lines: { varietyId: string }[]) =>
+      [...new Set(lines.map((line) => line.varietyId))].sort();
+
+    it("proposes for those products only", () => {
+      expect(varietiesOf(proposeForDay(day))).toEqual([KUMQUAT, LEMON].sort());
+      expect(varietiesOf(proposeForDay({ ...day, varieties: new Set([LEMON]) }))).toEqual([LEMON]);
+    });
+
+    it("proposes for each the same as for the whole day", () => {
+      const whole = proposeForDay(day);
+      expect(proposeForDay({ ...day, varieties: new Set([KUMQUAT]) })).toEqual(
+        whole.filter((line) => line.varietyId === KUMQUAT),
+      );
+    });
+
+    it("proposes nothing for an empty selection", () => {
+      expect(proposeForDay({ ...day, varieties: new Set() })).toEqual([]);
+    });
+  });
+
   it("marks every line it proposes as suggested", () => {
     const plenty: BoardPick[] = [
       {
