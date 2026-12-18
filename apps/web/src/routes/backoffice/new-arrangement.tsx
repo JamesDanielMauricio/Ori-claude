@@ -26,11 +26,16 @@ import {
   filterMatrixRows,
   orderByRanks,
   orderedOnly,
+  productsToSuggest,
   rankByAvailable,
   type AvailableSort,
   type ProposedAllocation,
 } from "@/components/arrangement/matrix-data";
 import { StockEditDialog } from "@/components/arrangement/stock-edit-dialog";
+import {
+  SuggestArrangementDialog,
+  type SuggestAsk,
+} from "@/components/arrangement/suggest-arrangement-dialog";
 import { EMPTY_UNSAVED_DAY, useUnsavedChanges } from "@/components/arrangement/unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/card";
@@ -124,6 +129,8 @@ export default function NewArrangementPage() {
   const { dayOf, updateDay } = useUnsavedChanges();
   // "הצע סידור" is reading the history and working the proposal out.
   const [proposing, setProposing] = useState(false);
+  // What "הצע סידור" is asking before it proposes anything — see askToSuggest.
+  const [suggestAsk, setSuggestAsk] = useState<SuggestAsk | null>(null);
   // "בטל שינויים" is asking before it throws the unsaved changes away.
   const [discarding, setDiscarding] = useState(false);
   // The pick line whose stock popup ("עדכון מלאי") is open, if any.
@@ -401,9 +408,10 @@ export default function NewArrangementPage() {
   });
 
   /**
-   * "הצע סידור": works out a proposal for the day and adds it to the unsaved
-   * changes, to be corrected in the grid and saved with "שמור שינויים".
-   * Writes nothing.
+   * "הצע סידור": works out a proposal for `varieties` — the products
+   * askToSuggest listed and the distributor approved — and adds it to the
+   * unsaved changes, to be corrected in the grid and saved with "שמור
+   * שינויים". Writes nothing.
    *
    * The day on screen as it stands — orders, what is free on each lot, what
    * is already arranged — plus the last HISTORY_DAYS days, read now; the rules
@@ -419,7 +427,7 @@ export default function NewArrangementPage() {
    * (gridEditable — `proposing` is this screen's own state), so nothing can
    * be typed on it in the meantime for the suggestion to replace.
    */
-  const suggestArrangement = async () => {
+  const suggestArrangement = async (varieties: ReadonlySet<string>) => {
     if (!boardDay || !arrangement || savingChanges || proposing) return;
     if (unsavedCount > 0) return;
     setProposing(true);
@@ -441,6 +449,7 @@ export default function NewArrangementPage() {
         picks: today.daily_picks,
         orders: today.daily_orders,
         records,
+        varieties,
         learnedFrom,
       });
       const offered = resolveProposal({
@@ -463,6 +472,30 @@ export default function NewArrangementPage() {
     } finally {
       setProposing(false);
     }
+  };
+
+  /**
+   * The "הצע סידור" button: asks before anything is proposed (user,
+   * 2026-12-19). It runs only on the products a search leaves on screen, so
+   * with nothing searched for it says to search first; otherwise it lists the
+   * ones it would propose for (productsToSuggest: ordered, with stock free on
+   * a pick that is not closed)
+   * and waits for approval. A search that leaves none of those has nothing to
+   * ask about.
+   */
+  const askToSuggest = () => {
+    if (search.trim() === "") {
+      setSuggestAsk({ kind: "needs-search" });
+      return;
+    }
+    const families = productsToSuggest(visible.rows);
+    if (families.length === 0) {
+      showToast(
+        "אין מה להציע למוצרים שבחיפוש: לאף אחד מהם אין גם הזמנה וגם מלאי פנוי בליקוט שלא נסגר.",
+      );
+      return;
+    }
+    setSuggestAsk({ kind: "confirm", search: search.trim(), families });
   };
 
   // Set the moment a save is asked for, before the next render can show the
@@ -586,7 +619,7 @@ export default function NewArrangementPage() {
                 that is false while the suggestion is being worked out, and
                 the button stays then, disabled, saying so. */}
             {editable && !savingChanges && unsavedCount === 0 && (
-              <Button onClick={() => void suggestArrangement()} disabled={proposing}>
+              <Button onClick={askToSuggest} disabled={proposing}>
                 {proposing ? "מחשב הצעה…" : "הצע סידור"}
               </Button>
             )}
@@ -797,6 +830,15 @@ export default function NewArrangementPage() {
         onSaved={() => {
           invalidateStockReads(queryClient, boardDay.id);
           setStockLineId(null);
+        }}
+      />
+
+      <SuggestArrangementDialog
+        ask={suggestAsk}
+        onClose={() => setSuggestAsk(null)}
+        onConfirm={(varieties) => {
+          setSuggestAsk(null);
+          void suggestArrangement(varieties);
         }}
       />
 

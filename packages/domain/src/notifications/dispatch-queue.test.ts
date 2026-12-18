@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@ori/db";
-import { companies, notificationDispatchStatus, notificationOutbox, notificationSettings } from "@ori/db/schema";
+import { companies, notificationDispatchStatus, notificationOutbox, notificationSettings, profiles } from "@ori/db/schema";
 import type { Database } from "@ori/db/supabase-types";
 import { createServiceRoleClient } from "@ori/domain/auth";
 import {
@@ -28,7 +28,9 @@ import { createTestOutboxRow, FakeNotificationChannel } from "./test-helpers";
 // again"; and only the dispatcher and backoffice can touch any of it.
 // Migration 0124: three tries 2 and 4 minutes apart, then a final failure; a
 // message with nobody to send to is a final failure at once, with the
-// reason; and open screens hear about failures. Rows are
+// reason; and open screens hear about failures. Migration 0125: a message
+// that can reach nobody when it is queued is skipped then and there, so the
+// dispatcher meets "nobody" only when the recipients went after queueing. Rows are
 // read back over the trusted connection (`db`, which no security rule
 // filters), and time is moved by editing timestamps there.
 //
@@ -247,32 +249,77 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
     expect(claimed).not.toContain(four!.id);
   }, 30000);
 
-  // A company with no WhatsApp group and nobody on file (or nobody usable),
-  // and one message queued for it.
-  async function queueForNobody(templateKey: string, options: { recipientUserIds?: string[] } = {}) {
-    const company = await createTestCompany(`חברה בלי נמען ${randomUUID()}`, "customer");
+  // A message queued while its company could be reached (a WhatsApp group and
+  // a user with a phone number), whose group and phone numbers are then taken
+  // away before it is sent. Since 0125 a message that can reach nobody is
+  // skipped as it is queued, so this is how the dispatcher still meets one.
+  async function queueThenLoseRecipients(templateKey: string, options: { list?: boolean; keepGroup?: boolean } = {}) {
+    const company = await createTestCompany(`חברה שאיבדה נמען ${randomUUID()}`, "customer");
+    await db.update(companies).set({ whatsappGroupId: `grp-${randomUUID()}` }).where(eq(companies.id, company.id));
+    const person = await createTestProfile({ companyId: company.id, role: "customer", phoneNumber: "0500000031" });
     const row = await createTestOutboxRow({
       tradingDayId: dayId,
       recipientType: "customer",
       recipientCompanyId: company.id,
       templateKey,
       payload: { tradeDate: "2026-12-17", lines: [] },
-      ...(options.recipientUserIds ? { recipientUserIds: options.recipientUserIds } : {}),
+      ...(options.list ? { recipientUserIds: [person.userId] } : {}),
     });
     cleanupFns.push(async () => {
       await db.delete(notificationOutbox).where(eq(notificationOutbox.id, row.id));
       await deleteTestCompany(company.id);
     });
+    // Pushed after the company's cleanup, so it runs before it (last-in,
+    // first-out): a company with users cannot be deleted.
+    cleanupFns.push(() => deleteTestUser(person.userId));
+    expect(row.skippedAt).toBeNull();
+    if (!options.keepGroup) {
+      await db.update(companies).set({ whatsappGroupId: null }).where(eq(companies.id, company.id));
+    }
+    await db.update(profiles).set({ phoneNumber: null }).where(eq(profiles.userId, person.userId));
     return { id: row.id, companyId: company.id };
   }
 
-  it("a message with nobody to send to is a final failure at once, with the reason; once the contact is fixed, 'send again' sends it", async () => {
-    const nobody = await queueForNobody("order_reminder");
+  it("a message that can reach nobody when it is queued is skipped then and there: never claimed, never sent, and not sent again (0125)", async () => {
+    const company = await createTestCompany(`חברה בלי נמען ${randomUUID()}`, "customer");
+    const row = await createTestOutboxRow({
+      tradingDayId: dayId,
+      recipientType: "customer",
+      recipientCompanyId: company.id,
+      templateKey: "order_reminder",
+      payload: { tradeDate: "2026-12-18", lines: [] },
+    });
+    cleanupFns.push(async () => {
+      await db.delete(notificationOutbox).where(eq(notificationOutbox.id, row.id));
+      await deleteTestCompany(company.id);
+    });
+    expect(row).toMatchObject({ attemptCount: 0, sentAt: null, claimedAt: null });
+    expect(row.skippedAt).not.toBeNull();
+    expect(row.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, ולאף משתמש שלה אין מספר טלפון תקין.");
+    expect(await statusOf(row.id)).toBe("skipped");
+
+    const worker = randomUUID();
+    expect(await claim(worker)).not.toContain(row.id);
+    await releaseAll(worker);
+    await db.update(notificationSettings).set({ whatsappEnabled: true }).where(eq(notificationSettings.id, true));
+    const drained = await drainNotificationOutbox({ client: service, channel: new FakeNotificationChannel() });
+    expect(drained.rows.find((result) => result.outboxId === row.id)).toBeUndefined();
+
+    // A group added afterwards does not bring this message back: a skipped
+    // message is never sent again (0048's rule); the company's next ones go.
+    await db.update(companies).set({ whatsappGroupId: `grp-${randomUUID()}` }).where(eq(companies.id, company.id));
+    expect((await admin.rpc("retry_outbox_row", { p_outbox_id: row.id })).error).not.toBeNull();
+    expect(await statusOf(row.id)).toBe("skipped");
+    expect((await read(row.id)).sentAt).toBeNull();
+  }, 60000);
+
+  it("a message whose recipients are gone by the time it is sent is a final failure at once, with the reason; once the contact is fixed, 'send again' sends it", async () => {
+    const nobody = await queueThenLoseRecipients("order_reminder");
     await db.update(notificationSettings).set({ whatsappEnabled: true }).where(eq(notificationSettings.id, true));
     const first = await drainNotificationOutbox({ client: service, channel: new FakeNotificationChannel() });
     expect(first.rows.find((row) => row.outboxId === nobody.id)?.status).toBe("no_recipient");
     const after = await read(nobody.id);
-    expect(after).toMatchObject({ attemptCount: 3, sentAt: null, nextAttemptAt: null, claimedAt: null });
+    expect(after).toMatchObject({ attemptCount: 3, sentAt: null, skippedAt: null, nextAttemptAt: null, claimedAt: null });
     expect(after.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, ולאף משתמש שלה אין מספר טלפון תקין.");
     expect(await statusOf(nobody.id)).toBe("failed");
     expect(await claim(randomUUID())).not.toContain(nobody.id);
@@ -289,14 +336,11 @@ describe("WhatsApp queue: claims, waits, the 12-hour rule, send again, and who m
   }, 60000);
 
   it("the no-recipient reason follows the message's routing (0107), and only the run holding the claim can record it", async () => {
-    const groupOnly = await queueForNobody("pick_updated");
-    const peopleOnly = await queueForNobody("shop_open");
-    await db.update(companies).set({ whatsappGroupId: `grp-${randomUUID()}` }).where(eq(companies.id, peopleOnly.companyId));
-    const listedUser = await createTestProfile({ companyId: peopleOnly.companyId, role: "customer" });
-    // Cleanup runs last-in, first-out: the user goes before its company.
-    cleanupFns.push(() => deleteTestUser(listedUser.userId));
-    const listed = await queueForNobody("order_reminder", { recipientUserIds: [listedUser.userId] });
-    const overridden = await queueForNobody("order_reminder");
+    const groupOnly = await queueThenLoseRecipients("pick_updated");
+    // shop_open never goes to the group: keeping it does not help.
+    const peopleOnly = await queueThenLoseRecipients("shop_open", { keepGroup: true });
+    const listed = await queueThenLoseRecipients("order_reminder", { list: true });
+    const overridden = await queueThenLoseRecipients("order_reminder");
 
     const intruder = await settle(groupOnly.id, randomUUID(), "no_recipient");
     expect(intruder.data?.id ?? null).toBeNull();

@@ -19,10 +19,12 @@
 //   GROWER row  — one pick line under that product, revealed by expanding.
 //                 These carry the editable cells.
 //
-// When only ONE grower picked a variety there is no ambiguity to resolve, so
-// the product row carries that grower's editable cells directly and does not
-// expand at all. That is why `expandable` is a property of the data rather
-// than a UI preference — it follows from how many lots exist.
+// When only ONE grower has the variety — stock picked or carried in, or
+// pallets arranged off it (hasSupply); other growers' blank lines at zero do
+// not count — there is no ambiguity to resolve, so the product row carries
+// that grower's editable cells directly and does not expand at all. That is
+// why `expandable` is a property of the data rather than a UI preference — it
+// follows from how many lots have supply.
 //
 // Kept free of React and of the network so the arithmetic — which is what a
 // distributor is trusting when they decide a customer is covered — can be
@@ -34,6 +36,7 @@ import { formatVarietyName } from "@/lib/variety-label";
 
 import {
   canArrangeFrom,
+  hasSupply,
   parsePallets,
   type BoardCompany,
   type BoardOrder,
@@ -142,11 +145,15 @@ export interface MatrixProductRow {
   /** זמין — (inStock + leftover) minus allocated. */
   available: number;
   /**
-   * Two or more growers picked this variety, so the row opens rather than
-   * being typed into. See the header comment: with one lot there is nothing
-   * to disambiguate, so the row IS the grower row.
+   * Two or more growers have supply of this variety, so the row opens rather
+   * than being typed into. See the header comment: with one lot there is
+   * nothing to disambiguate, so the row IS the grower row.
    */
   expandable: boolean;
+  /**
+   * The growers with supply of this variety (see buildMatrix), or every
+   * grower with a line of it when none has any.
+   */
   growers: MatrixGrowerRow[];
   cells: MatrixCell[];
 }
@@ -459,9 +466,26 @@ export function buildMatrix({
 
   const rows: MatrixProductRow[] = [...byVariety.entries()]
     .map(([varietyId, entry]) => {
-      const growers = entry.growers.sort((a, b) => a.growerName.localeCompare(b.growerName, "he"));
+      // Only the growers with supply (hasSupply: stock picked or carried in,
+      // or pallets already arranged off the line). Starting the day gives
+      // every grower a blank line for each in-season product, so most
+      // varieties also have other growers' lines at zero; those are nothing to
+      // choose between (user, 2026-12-19), and a variety one grower has stock
+      // of is that grower's row. Dropping them changes no total: they hold no
+      // stock and no pallets. A variety no grower has supply of keeps every
+      // line, as before, so stock can still be entered for it from here.
+      const supplied = entry.growers.filter((grower) =>
+        hasSupply({
+          picked: grower.inStock,
+          leftover: grower.leftover,
+          allocated: grower.allocated,
+        }),
+      );
+      const growers = (supplied.length > 0 ? supplied : entry.growers).sort((a, b) =>
+        a.growerName.localeCompare(b.growerName, "he"),
+      );
 
-      // Present only when this variety came from exactly one lot — the case
+      // Present only when exactly one lot of this variety has supply — the case
       // where the product row and the grower row are the same row.
       const soleGrower = growers.length === 1 ? growers[0] : undefined;
       // With one lot the product row IS the grower row, so it takes that
@@ -513,14 +537,7 @@ export function buildMatrix({
         cells,
       };
     })
-    // Family first, then variety — the same catalog order the board's
-    // product strip uses, so the two screens list the day's stock the same
-    // way instead of each in an order of its own.
-    .sort(
-      (a, b) =>
-        a.familyName.localeCompare(b.familyName, "he") ||
-        a.varietyName.localeCompare(b.varietyName, "he"),
-    );
+    .sort(byCatalogOrder);
 
   return { columns, rows };
 }
@@ -608,6 +625,50 @@ export function orderByRanks(
  * phrase against one name at a time found nothing. A one-word search, or a
  * phrase inside one name ("לימון 100"), matches exactly as it did.
  */
+/**
+ * Family first, then variety — the same catalog order the board's product
+ * strip uses, so the two screens list the day's stock the same way instead of
+ * each in an order of its own. The grid's rows are in it (buildMatrix), and so
+ * is what "הצע סידור" lists (productsToSuggest).
+ */
+function byCatalogOrder(
+  a: Pick<MatrixProductRow, "familyName" | "varietyName">,
+  b: Pick<MatrixProductRow, "familyName" | "varietyName">,
+): number {
+  return (
+    a.familyName.localeCompare(b.familyName, "he") ||
+    a.varietyName.localeCompare(b.varietyName, "he")
+  );
+}
+
+/** One family of the products "הצע סידור" lists for approval. */
+export interface FamilyToSuggest {
+  familyName: string;
+  products: MatrixProductRow[];
+}
+
+/**
+ * What "הצע סידור" will propose for, out of the product rows a search left on
+ * screen (user, 2026-12-19): those somebody ordered that still have stock
+ * free on a pick that is not closed. Free stock on a closed pick (the truck)
+ * does not count: nothing is arranged off one, so the engine proposes nothing
+ * from it (dayToPropose), and listing it would promise a suggestion that never
+ * comes. For any other product there is nothing the engine could propose.
+ * Listed by family, in catalog order whatever order the grid is in (the זמין
+ * sort), for the distributor to approve before anything is proposed.
+ */
+export function productsToSuggest(rows: readonly MatrixProductRow[]): FamilyToSuggest[] {
+  const suggestable = (row: MatrixProductRow) =>
+    row.ordered > 0 && row.growers.some((grower) => !grower.closed && grower.available > 0);
+  const families: FamilyToSuggest[] = [];
+  for (const row of rows.filter(suggestable).sort(byCatalogOrder)) {
+    const last = families.at(-1);
+    if (last?.familyName === row.familyName) last.products.push(row);
+    else families.push({ familyName: row.familyName, products: [row] });
+  }
+  return families;
+}
+
 export function filterMatrixRows(rows: MatrixProductRow[], query: string): MatrixProductRow[] {
   const words = query.toLocaleLowerCase("he").split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;

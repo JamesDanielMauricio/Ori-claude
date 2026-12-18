@@ -34,6 +34,15 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    // The API's tests share CI's one database with the domain suite, and run
+    // side by side they collide: a domain test that opens a shop queues a
+    // "shop open" message for every active customer company, including one an
+    // API test made a moment earlier, and that test can then no longer delete
+    // its company (notification_outbox has no ON DELETE). So the API tests
+    // wait for the domain suite, as the Deno dispatcher tests already do.
+    "@ori/api#test": {
+      "dependsOn": ["^build", "@ori/domain#test"]
+    },
     "test:e2e": {
       "dependsOn": ["build"]
     },

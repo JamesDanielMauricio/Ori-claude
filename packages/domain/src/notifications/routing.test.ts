@@ -76,7 +76,12 @@ describe("WhatsApp routing by message type (0107)", () => {
     return { id: created.id, group, userIds };
   }
 
-  async function resolve(
+  // Queues one message and resolves it as the dispatcher would. Every case
+  // also checks 0125: the queue's own check (outbox_has_recipient) agrees with
+  // resolve_outbox_dispatch, and a message that would reach nobody was marked
+  // skipped as it was queued, with the reason, while one that reaches someone
+  // was queued as before.
+  async function queueAndResolve(
     templateKey: string,
     recipientType: "grower" | "customer",
     companyId: string,
@@ -95,8 +100,21 @@ describe("WhatsApp routing by message type (0107)", () => {
     });
     const { data, error } = await admin.rpc("resolve_outbox_dispatch", { p_outbox_id: row.id });
     expect(error).toBeNull();
-    return data!;
+    const reachable = data!.length > 0;
+    const [check] = await db.execute<{ has_recipient: boolean }>(
+      sql`select public.outbox_has_recipient(o) as has_recipient from public.notification_outbox o where o.id = ${row.id}`,
+    );
+    expect(check!.has_recipient).toBe(reachable);
+    if (reachable) {
+      expect(row).toMatchObject({ skippedAt: null, lastError: null });
+    } else {
+      expect(row.skippedAt).not.toBeNull();
+      expect(row.lastError).toMatch(/^אין נמען: /);
+    }
+    return { targets: data!, row };
   }
+
+  const resolve = async (...args: Parameters<typeof queueAndResolve>) => (await queueAndResolve(...args)).targets;
 
   const person = { target: "972501234567", is_group: false };
 
@@ -149,6 +167,64 @@ describe("WhatsApp routing by message type (0107)", () => {
     const data = await resolve("shop_open", "customer", customer.id, [customer.userIds[0]!]);
     expect(data).toHaveLength(1);
     expect(data[0]).toMatchObject(person);
+  }, 30000);
+
+  // Migration 0125: the queue checks for someone to send to as a message is
+  // queued, by the same routing. queueAndResolve checks that the check agrees
+  // with resolve_outbox_dispatch; these are the cases that reach nobody, each
+  // with its own reason.
+  it("a message that can reach nobody is skipped as it is queued, with its type's reason (0125)", async () => {
+    // shop_open never uses the group: a group, a user with no phone and one
+    // whose old number is not a number reach nobody.
+    const noPhones = await company("customer", { group: true, phones: [undefined, "12"] });
+    const shopOpen = await queueAndResolve("shop_open", "customer", noPhones.id);
+    expect(shopOpen.targets).toEqual([]);
+    expect(shopOpen.row.lastError).toBe("אין נמען: לאף משתמש של החברה אין מספר טלפון תקין, והודעה מהסוג הזה לא נשלחת לקבוצה.");
+
+    // pick_updated goes to the group only: people with phones do not count.
+    const noGroup = await company("grower", { group: false, phones: ["050-123 4567"] });
+    const pickUpdated = await queueAndResolve("pick_updated", "grower", noGroup.id);
+    expect(pickUpdated.targets).toEqual([]);
+    expect(pickUpdated.row.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, והודעה מהסוג הזה נשלחת רק לקבוצה.");
+
+    // The group, else each person: a company with neither (no login at all).
+    const nobody = await company("customer", { group: false, phones: [] });
+    const closing = await queueAndResolve("close_arrangement_customer", "customer", nobody.id);
+    expect(closing.row.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, ולאף משתמש שלה אין מספר טלפון תקין.");
+
+    // The group and each person: neither a group nor a phone on file.
+    const silentGrower = await company("grower", { group: false, phones: [undefined] });
+    const reminder = await queueAndResolve("pick_reminder", "grower", silentGrower.id);
+    expect(reminder.row.lastError).toBe("אין נמען: לחברה אין קבוצת WhatsApp, ולאף משתמש שלה אין מספר טלפון תקין.");
+
+    // A row that lists its people reaches only them: the company's group and
+    // its other user's phone do not count.
+    const listed = await company("customer", { group: true, phones: [undefined, "050-123 4567"] });
+    const listedRow = await queueAndResolve("shop_open", "customer", listed.id, [listed.userIds[0]!]);
+    expect(listedRow.row.lastError).toBe(
+      "אין נמען: לאף אחד מהמשתמשים שנבחרו להודעה הזו אין מספר טלפון תקין, או שהם כבר לא משויכים לחברה.",
+    );
+    // The same company, listing the user who has a phone: queued as before.
+    expect(await resolve("shop_open", "customer", listed.id, [listed.userIds[1]!])).toHaveLength(1);
+  }, 60000);
+
+  it("a message for an inactive company keeps 0088's reason, whoever it could reach (0125)", async () => {
+    for (const reachable of [false, true]) {
+      const inactive = await company("customer", { group: reachable, phones: reachable ? ["050-123 4567"] : [] });
+      await db.update(companies).set({ status: "inactive" }).where(eq(companies.id, inactive.id));
+      const row = await createTestOutboxRow({
+        tradingDayId: dayId,
+        recipientType: "customer",
+        recipientCompanyId: inactive.id,
+        templateKey: "close_arrangement_customer",
+        payload: { tradeDate: "2026-11-08", lines: [] },
+      });
+      cleanupFns.push(async () => {
+        await db.delete(notificationOutbox).where(eq(notificationOutbox.id, row.id));
+      });
+      expect(row.skippedAt).not.toBeNull();
+      expect(row.lastError).toBe("Skipped: the company is inactive");
+    }
   }, 30000);
 
   it("outbox_routing names each type's rule", async () => {

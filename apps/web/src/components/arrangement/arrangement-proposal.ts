@@ -1,10 +1,10 @@
 // The products grid's UNSAVED changes — no React, no Supabase.
 //
 // Nothing typed into the grid is written as it is typed, and nothing is
-// written when "הצע סידור" fills it with a suggestion for the whole day. Both
-// are unsaved changes: the distributor reads them in the grid, corrects what
-// they disagree with, and then saves them all — or throws them away — as one
-// decision. This file is the part of that which can be read and tested on its
+// written when "הצע סידור" fills it with a suggestion for the products
+// searched for. Both are unsaved changes: the distributor reads them in the
+// grid, corrects what they disagree with, and then saves them all — or throws
+// them away — as one decision. This file is the part of that which can be read and tested on its
 // own: landing the changes in the cells of the day as last read, changing one
 // of them, and saying which cells a refused save named.
 //

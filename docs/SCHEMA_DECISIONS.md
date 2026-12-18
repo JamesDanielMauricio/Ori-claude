@@ -5,7 +5,39 @@ A running log of non-obvious decisions made about `packages/db`'s schema — the
 
 ---
 
-## 2026-12-17 (latest) — WhatsApp: three tries, a final failure the office is told about, a 2-minute schedule (`0124`)
+## 2026-12-18 (latest) — WhatsApp: a message is checked for someone to send to when it is queued (`0125`)
+
+**Context.** James, 2026-12-18: "whatsapp messages should check group ids and phone numbers before
+sending". On live, 29 of the 47 "shop open" messages of 2026-12-17 went to customers with no login
+or no phone number. The dispatcher deployed on live (2026-11-08) closed each as **sent** with no
+recipient; the one on main (`0124`) would make each a final failure, so the sidebar's red count
+would show them at every shop open.
+
+**What changed.** A `before insert` trigger on `notification_outbox`
+(`notification_outbox_skip_without_recipient`) asks `outbox_has_recipient`: can this message reach
+anyone, by its type's routing (`0107`)? That means the company's WhatsApp group, and/or a user of
+the company with a usable phone number (for a row that lists its people, `0104`, one of those
+people). If not, the row is marked skipped at once, with `0124`'s Hebrew reason
+(`outbox_no_recipient_reason`) in `last_error`. It is never claimed, never sent, never counts as a
+failure, and is never sent again. The WhatsApp log's "לא נשלחו" section now gives each skipped
+row's reason: no recipient, an inactive company, or a switch that was off.
+
+**Choices.** At queue time, in one trigger, because every message type is queued into the same
+table: shop open, day open and close, orders, picks, stock and reminders are all covered, and so
+is any type added later. Skipped rather than left out, like `0088`'s inactive companies, so the
+office can see who could not be reached and why. Not a failure: the dispatcher's `no_recipient`
+(`0124`) stays for a message whose group or phone numbers went after it was queued.
+`outbox_has_recipient` repeats `resolve_outbox_dispatch`'s routing without writing the message.
+`routing.test.ts` checks, for every routing case, that the two agree. `resolve_outbox_dispatch`
+itself is unchanged, because the dispatcher on live still calls it. Inactive companies keep
+`0088`'s reason, since that trigger fires first (name order).
+
+**Trade-off.** A message skipped here cannot be sent again (`0048`'s rule for skipped rows). Once
+the office adds the phone number or the group, that company's next messages go out.
+
+---
+
+## 2026-12-17 — WhatsApp: three tries, a final failure the office is told about, a 2-minute schedule (`0124`)
 
 **Context.** Dev brief "WhatsApp retries and failure alerts" (2026-12-17). A failed message was
 tried five times over about 1¾ hours (waits of 2/10/30/60 minutes, `0078`), and nobody was told

@@ -20,7 +20,11 @@ export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: Stat
     tone: "danger",
     explain: "לא נשלחה תוך 12 שעות ולכן לא תישלח לבד. אפשר לשלוח שוב אם היא עדיין רלוונטית.",
   },
-  skipped: { label: "לא נשלחה — WhatsApp כבוי", tone: "neutral", explain: "המתג של הודעה זו היה כבוי כשהגיע תורה." },
+  skipped: {
+    label: "לא נשלחה",
+    tone: "neutral",
+    explain: "לא נשלחה ולא תישלח: המתג של ההודעה היה כבוי, החברה לא פעילה, או שלא היה למי לשלוח.",
+  },
 };
 
 // The WhatsApp log's sections, top to bottom (dev brief, 2026-12-17):
@@ -30,7 +34,9 @@ export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; tone: Stat
 //   pending — still going out on its own: queued, being sent, or waiting to
 //             try again.
 //   sent    — went out.
-//   skipped — not sent because its switch was off; never sent later.
+//   skipped — never sent, and never sent later: its switch was off, its
+//             company is inactive (0088), or it could reach nobody when it
+//             was queued (0125). Each row says which (skipReason).
 export type DeliverySection = "final" | "pending" | "sent" | "skipped";
 
 export const DELIVERY_SECTION: Record<DeliveryStatus, DeliverySection> = {
@@ -54,8 +60,7 @@ export const FINAL_FAILURES_ANCHOR = "final-failures";
 
 // "Send again" (retry_outbox_row) is offered on final failures only: a
 // pending message is still being tried on its own, and a skipped one is never
-// resent (the switch was off — migration 0048's rule; the database refuses it
-// too).
+// resent (migration 0048's rule; the database refuses it too).
 export function canSendAgain(status: DeliveryStatus): boolean {
   return DELIVERY_SECTION[status] === "final";
 }
@@ -80,6 +85,24 @@ export function failureReason(row: {
   if (row.last_error?.startsWith(NO_RECIPIENT_PREFIX)) return { headline: row.last_error, detail: null };
   const tries = Math.max(row.attempt_count, row.max_attempts);
   return { headline: `${tries} ניסיונות שליחה נכשלו`, detail: row.last_error };
+}
+
+// Why a skipped message was not sent, for its row in the log, from the reason
+// the database or the dispatcher stored in last_error:
+//   - nobody to send to when it was queued (0125): the database's own Hebrew
+//     sentence (outbox_no_recipient_reason), which already says what to fix;
+//   - an inactive company (0088's trigger): "Skipped: the company is inactive";
+//   - its switch was off (the dispatcher: "Skipped: WhatsApp was disabled for
+//     template …"), which is also what an older skip with no reason meant.
+// Anything else is shown as stored, rather than guessed at.
+const SKIPPED_INACTIVE_COMPANY = "Skipped: the company is inactive";
+const SKIPPED_SWITCH_OFF_PREFIX = "Skipped: WhatsApp was disabled";
+
+export function skipReason(lastError: string | null): string {
+  if (lastError === null || lastError.startsWith(SKIPPED_SWITCH_OFF_PREFIX)) return "המתג של הודעה זו היה כבוי.";
+  if (lastError.startsWith(NO_RECIPIENT_PREFIX)) return lastError;
+  if (lastError === SKIPPED_INACTIVE_COMPANY) return "החברה לא פעילה.";
+  return lastError;
 }
 
 // Which message this is, in the office's words. Since 0081 transporters get

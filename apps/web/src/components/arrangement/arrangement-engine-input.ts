@@ -240,11 +240,18 @@ export function dayToPropose({
 
 /**
  * "הצע סידור" on the day on screen: the engine's proposal, worked out from the
- * day as it stands and what the history taught (arrangement-history-query.ts).
+ * day as it stands and what the history taught (arrangement-history-query.ts),
+ * for the products the screen's search left (see `varieties` below).
  *
  * The day's own products' families are added to the history's: a product
  * first sold today is in no past day, and without its family it would be
  * judged with no habits at all.
+ *
+ * `varieties`, when given, are the only products proposed for: the screen
+ * passes the ones its search left on screen (user, 2026-12-19). The rest of
+ * the day is left out of the engine's day, lots, orders and arranged cells
+ * alike. That changes nothing for the products kept: the engine works product
+ * by product, and one product's stock never fills another's orders.
  *
  * Every line comes back marked suggested, so that each later read of the day
  * holds it to what the customer still has on order (see resolveProposal).
@@ -254,12 +261,14 @@ export function proposeForDay({
   picks,
   orders,
   records,
+  varieties,
   learnedFrom,
 }: {
   tradeDate: string;
   picks: readonly BoardPick[];
   orders: readonly BoardOrder<BoardSubmissionTime>[];
   records: readonly BoardRecord[];
+  varieties?: ReadonlySet<string>;
   learnedFrom: {
     history: readonly HistoryDay[];
     familyOf: Readonly<Record<string, string>>;
@@ -273,8 +282,15 @@ export function proposeForDay({
         familyOf[line.product_varieties.id] = line.product_varieties.family_id;
     }
   }
+  const whole = dayToPropose({ tradeDate, picks, orders, records });
+  const kept = ({ varietyId }: { varietyId: string }) => !varieties || varieties.has(varietyId);
   return proposeArrangement({
-    day: dayToPropose({ tradeDate, picks, orders, records }),
+    day: {
+      ...whole,
+      lots: whole.lots.filter(kept),
+      orders: whole.orders.filter(kept),
+      arranged: whole.arranged.filter(kept),
+    },
     learned: learnFrom(learnedFrom.history, familyOf),
     familyOf,
     customers: learnedFrom.customers,
