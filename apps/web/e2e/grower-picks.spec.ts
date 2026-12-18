@@ -201,7 +201,7 @@ test.describe("Grower — daily picking input", () => {
     await expect(commentInput).toHaveValue("baseline comment");
   });
 
-  test("a draft pick can be sent with nothing edited — Save stays live, the popup says it's empty, and confirming submits it", async ({
+  test("a draft pick can be sent with nothing edited — Save stays live, and an empty pick is sent at once, with no review popup", async ({
     page,
   }) => {
     const grower = await createTestGrowerWithProduct();
@@ -224,11 +224,11 @@ test.describe("Grower — daily picking input", () => {
     await expect(saveButton).toBeEnabled();
     await expect(page.getByRole("button", { name: "בטל שינויים" })).toBeDisabled();
 
+    // Nothing in it, so no review popup (owner's request, 2026-12-18): it had
+    // nothing to list but "לא הוזנו כמויות". The press sends the empty pick
+    // at once. Had the popup opened, it would still be waiting for "שמור
+    // ושלח" and the toast below would never come.
     await saveButton.click();
-    const confirmDialog = page.locator("dialog[open]");
-    await expect(confirmDialog).toContainText("לא הוזנו כמויות");
-    await confirmDialog.getByRole("button", { name: "שמור ושלח" }).click();
-
     await expect(page.getByText("הליקוט נשמר ונשלח.")).toBeVisible();
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(page.locator("main").getByText("נשלח", { exact: true })).toBeVisible();
