@@ -140,7 +140,8 @@ describe("GrowerSupplyColumn with the חיפוש מגדל… dropdown", () => {
 });
 
 // Client, 2026-12-16: a grower's row is green once they sent their pick,
-// orange while they have stock but haven't sent it, and white with neither.
+// orange while they have stock but haven't sent it. User, 2026-12-18: white
+// with no stock, whether they sent their pick or not.
 describe("GrowerSupplyColumn row colours", () => {
   // The opening tag of one grower's row (the tinted bar with their name).
   const rowTag = (markup: string, id: string) => {
@@ -153,8 +154,8 @@ describe("GrowerSupplyColumn row colours", () => {
   const day = [
     grower("g-sent", "אבי", ["v-lemon"]),
     grower("g-stock", "גולדי", ["v-lemon"], { submitted: false, status: "draft" }),
-    // Neither: not sent, and nothing picked or carried in — listed only for
-    // the pallets already arranged from them (a closed day's history).
+    // No stock: nothing picked or carried in. Not sent either, and with
+    // pallets already arranged from them (a closed day's history).
     grower("g-none", "תמר", ["v-lemon"], {
       submitted: false,
       status: "closed",
@@ -176,11 +177,20 @@ describe("GrowerSupplyColumn row colours", () => {
     expect(tag).toContain("bg-grower-stock");
   });
 
-  it("leaves a grower with neither white", () => {
+  it("leaves a grower with no stock white", () => {
     const tag = rowTag(render({ growers: day }), "g-none");
     expect(tag).toContain('data-tone="none"');
     expect(tag).not.toContain("bg-grower-sent");
     expect(tag).not.toContain("bg-grower-stock");
+  });
+
+  // A grower can send an empty pick ("nothing today"): white, not green.
+  it("leaves a grower with no stock white even once they sent their pick", () => {
+    const sentEmpty = grower("g-empty", "אבי", []);
+    expect(sentEmpty.submitted).toBe(true);
+    const tag = rowTag(render({ growers: [sentEmpty] }), "g-empty");
+    expect(tag).toContain('data-tone="none"');
+    expect(tag).not.toContain("bg-grower-sent");
   });
 
   // The small "N נקטף" line under the name sits on the tint too: in the

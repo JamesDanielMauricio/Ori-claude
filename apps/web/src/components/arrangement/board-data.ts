@@ -265,7 +265,8 @@ export interface GrowerSupply {
    * truck leaves submitted_at alone and reopening goes back to Submitted
    * exactly when there is one (migration 0062), so a closed pick with a
    * submitted_at was a sent one. Puts the grower in the column's top part and
-   * colours their row green (client, 2026-12-16).
+   * colours their row green (client, 2026-12-16), when they have stock (see
+   * growerHasStock).
    */
   submitted: boolean;
   /**
@@ -573,23 +574,25 @@ export function buildBoard({
         hasSelected: false,
       };
     })
-    // Only growers with stock today (client, 2026-12-16). Starting the day
-    // gives every grower a blank line for each in-season product, so "has a
-    // line" is not enough: at least one line must have supply (hasSupply —
-    // picked + leftover above 0, or pallets already arranged from it, which
-    // keeps a closed day's history whole). Who was *asked* for produce is the
-    // Shop screen's subject; a grower with nothing yet is entered through
-    // בשם מגדל.
-    .filter((grower) => grower.families.some((family) => family.lines.some(hasSupply)))
-    // The growers who sent their pick first, then the rest (client,
-    // 2026-12-16); within each part by name, in Hebrew order (James,
-    // 2026-12-06), so a grower is found where the eye looks for them. It used
-    // to be collection time; each row still shows its pickup time. Two
-    // growers with the same name keep a fixed order (by id), so they don't
-    // swap places when the board refreshes.
+    // Every grower on the day is listed, those with no stock too (user,
+    // 2026-12-18). From 2026-12-16 to then, only growers with stock were.
+    // Starting the day gives every grower a pick with a blank line for each
+    // in-season product, so this is the whole roll-call.
+    //
+    // The growers with stock come first (growerHasStock): those who sent their
+    // pick, then the rest (client, 2026-12-16). The growers with no stock
+    // follow, white on the screen, sent or not. Within each part by name, in
+    // Hebrew order (James, 2026-12-06), so a grower is found where the eye
+    // looks for them. It used to be collection time; each row still shows its
+    // pickup time. Two growers with the same name keep a fixed order (by id),
+    // so they don't swap places when the board refreshes.
     .sort(
       (a, b) =>
-        Number(b.submitted) - Number(a.submitted) ||
+        Number(growerHasStock(b)) - Number(growerHasStock(a)) ||
+        // Both have stock or both have none. Sent first only among those with
+        // stock: the rows with none are all white, so a sent-first order there
+        // would only look out of order.
+        (growerHasStock(a) ? Number(b.submitted) - Number(a.submitted) : 0) ||
         a.growerName.localeCompare(b.growerName, "he") ||
         (a.growerId < b.growerId ? -1 : a.growerId > b.growerId ? 1 : 0),
     );
@@ -712,6 +715,17 @@ export function buildBoard({
  */
 export function hasSupply(line: GrowerPickLine): boolean {
   return line.picked + line.leftover > 0 || line.allocated > 0;
+}
+
+/**
+ * Whether a grower has stock today: pallets picked or carried in, the
+ * "N נקטף + N עודף" on their row. A grower with none is still listed (user,
+ * 2026-12-18), but white and after the growers who have some, whether or not
+ * they sent their pick. buildBoard's order and the growers column's row colour
+ * both go by this, so the white rows are always the ones at the end.
+ */
+export function growerHasStock(grower: Pick<GrowerSupply, "picked" | "leftover">): boolean {
+  return grower.picked + grower.leftover > 0;
 }
 
 /**
