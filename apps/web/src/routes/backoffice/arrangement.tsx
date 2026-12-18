@@ -71,8 +71,8 @@ import { useSendOrderReminder } from "@/lib/use-send-order-reminder";
 // visually match" requirement with the matching made direct — an allocation
 // is written on the order line it satisfies, against a named grower's lot,
 // rather than assembled in a wizard and audited afterwards in a flat table
-// of every record on the day. The table is still here, collapsed at the
-// bottom, for the whole-day read and for price edits; /backoffice/new-
+// of every record on the day. That table, "רשומות סידור", is hidden for now
+// (SHOW_RECORDS_TABLE below); /backoffice/new-
 // arrangement presents the same day the other way round, as a product ×
 // customer grid, for when the question is "where did everything go?" rather
 // than "who gets this lot?" — reachable from BackofficeNav rather than from
@@ -87,6 +87,15 @@ import { useSendOrderReminder } from "@/lib/use-send-order-reminder";
 // pallets, for a customer who never ordered the product being pushed to
 // them. See that migration for why the demand-side ceiling had to learn
 // about zero-pallet lines.
+
+// The "רשומות סידור" table at the bottom of the screen (records-table.tsx):
+// every record on the day in one list, by product, grower or customer, each
+// with its quantity, price and price type. Hidden 2026-12-18 at the user's
+// request, not removed: set back to true to bring it back. It was the one
+// place to change a single record's price or price type; the board writes
+// quantities only. See docs/HIDDEN_FEATURES.md.
+const SHOW_RECORDS_TABLE = false;
+
 export default function ArrangementPage() {
   const supabase = createClient();
   const queryClient = useQueryClient();
@@ -674,13 +683,15 @@ export default function ArrangementPage() {
         />
       </div>
 
-      <ArrangementRecordsSection
-        records={flatRecords}
-        editable={editable}
-        saving={busy}
-        onSave={saveAllocation}
-        onDelete={(recordId) => deleteMutation.mutate(recordId)}
-      />
+      {SHOW_RECORDS_TABLE && (
+        <ArrangementRecordsSection
+          records={flatRecords}
+          editable={editable}
+          saving={busy}
+          onSave={saveAllocation}
+          onDelete={(recordId) => deleteMutation.mutate(recordId)}
+        />
+      )}
 
       <PriceEditDialog varietyId={priceEditVarietyId} onClose={() => setPriceEditVarietyId(null)} />
 

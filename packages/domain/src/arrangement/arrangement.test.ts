@@ -1574,6 +1574,41 @@ describe("arrangement module", () => {
     }).toEqual({ quantityPallets: 3, price: 12.5, priceType: PRICE_TYPES[0] });
   }, 30000);
 
+  // The board's ✓ sends a quantity and nothing else: arrange_to_customer
+  // COALESCEs price and price type onto the record it changes rather than
+  // assigning them, so the press cannot blank a price the record already
+  // has. The e2e test checked this through the "רשומות סידור" table until
+  // that table was hidden (2026-12-18).
+  it("arrange_to_customer keeps the price on a record whose quantity it changes", async () => {
+    const { pickProductId: line, customer } = await setUpDayWithSupplyAndDemand(5, 3);
+    const r = await arrangeNow(line, customer.id, 2);
+    const priced = await admin.client.rpc(
+      "update_arrangement_record",
+      toUpdateArrangementRecordRpcArgs({
+        id: r.id,
+        quantityPallets: 2,
+        price: 12.5,
+        priceType: PRICE_TYPES[0],
+      }),
+    );
+    expect(priced.error).toBeNull();
+
+    const pressed = await arrangeNow(line, customer.id, 3);
+
+    expect(pressed.id).toBe(r.id);
+    const { data: record, error } = await admin.client
+      .from("arrangement_records")
+      .select("quantity_pallets, price, price_type")
+      .eq("id", r.id)
+      .single();
+    expect(error).toBeNull();
+    expect({
+      quantityPallets: Number(record!.quantity_pallets),
+      price: Number(record!.price),
+      priceType: record!.price_type,
+    }).toEqual({ quantityPallets: 3, price: 12.5, priceType: PRICE_TYPES[0] });
+  }, 30000);
+
   it("save_arrangement_changes is refused on a closed pick, saving nothing", async () => {
     const { day, grower, pickProductId: line, customer } = await setUpDayWithSupplyAndDemand(5, 3);
     const closed = await admin.client.rpc("set_pick_closed", {
