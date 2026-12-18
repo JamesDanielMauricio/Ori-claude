@@ -39,6 +39,10 @@ export function SubmissionConfirmationDialog({
   return (
     <Dialog open={open} onClose={onClose} title="אישור הזמנה">
       <div className="flex flex-col gap-4">
+        {/* OrderLinesEditor sends an empty order without opening this review
+            (its handleSave). This text is for an order that empties while
+            the review is open: a live update can still reset the lines the
+            person didn't edit. */}
         {families.length === 0 ? (
           <p className="text-sm text-ink-muted">ההזמנה ריקה — לא נבחרו כמויות.</p>
         ) : (

@@ -220,5 +220,22 @@ test.describe("Customer — order + history", () => {
     await expect(page.locator("dialog[open]").getByPlaceholder("הוסף הערה…")).toHaveValue(
       "gate code 4321",
     );
+    await page.locator("dialog[open]").getByRole("button", { name: "ביטול" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+    // Clearing the order: every quantity back to 0, and "שמור" sends it at
+    // once. An empty order gets no review popup (owner's request, 2026-12-18):
+    // it had nothing to list but "ההזמנה ריקה". Had the popup opened, it
+    // would still be waiting for "שלח הזמנה" and the toast below would never
+    // come.
+    await familyItem.getByRole("spinbutton").fill("0");
+    await page.getByRole("button", { name: "שמור" }).click();
+    await expect(page.getByText("ההזמנה נשלחה.")).toBeVisible();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+    // Sent for real: after a reload the line is gone (an empty box, not 0).
+    await page.reload();
+    await familyToggle.click();
+    await expect(familyItem.getByRole("spinbutton")).toHaveValue("");
   });
 });
