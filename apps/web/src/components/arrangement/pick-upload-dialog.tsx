@@ -288,9 +288,8 @@ function PickUploadForm({
     },
     onError: (error, preview) => {
       const message = `הקליטה נכשלה: ${errorMessage(error)}`;
-      // Shown in the dialog, not as a toast: toasts sit below the browser's
-      // top layer, where a modal <dialog> lives, so one raised now would be
-      // hidden behind the backdrop.
+      // Shown in the dialog, next to the preview it is about, rather than as
+      // a toast that is gone after 4 seconds.
       if (!mounted.current) {
         showToast(message, "error");
         return;

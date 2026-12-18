@@ -1,4 +1,16 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { useTopDialog } from "@/lib/open-dialogs";
 
 import { Icon, type IconName } from "./icon";
 
@@ -8,6 +20,8 @@ interface ToastMessage {
   id: string;
   message: string;
   variant: ToastVariant;
+  /** performance.now() when it was raised: see ToastItem. */
+  shownAt: number;
 }
 
 interface ToastContextValue {
@@ -66,7 +80,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback((message: string, variant: ToastVariant = "default") => {
     const id = crypto.randomUUID();
-    setToasts((current) => [...current, { id, message, variant }]);
+    const shownAt = performance.now();
+    setToasts((current) => [...current, { id, message, variant, shownAt }]);
     setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== id));
     }, TOAST_DURATION_MS);
@@ -77,47 +92,110 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // app-wide a new object reference — showToast itself never changes.
   const value = useMemo(() => ({ showToast }), [showToast]);
 
+  // Where the stack mounts: inside the popup on top, if one is open. A modal
+  // <dialog> is drawn in the browser's top layer, above any z-index, so a
+  // stack left in the page sat under the popup's dimmed backdrop: a refused
+  // save inside a popup could only be read after closing it. Inside the
+  // popup, the stack is part of what the popup shows, and a screen reader
+  // reaches it too (the page behind a modal is inert). This is the same move
+  // ui/select.tsx makes for its dropdown list.
+  const topDialog = useTopDialog();
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {/* `flex-col-reverse` so a second toast pushes the stack upward from the
-          bottom edge — new messages appear nearest the bottom where the eye
-          already is, instead of shoving the existing one down out of view. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex flex-col-reverse items-center gap-2 px-4">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role="status"
-            className={`animate-toast-in pointer-events-auto relative flex w-full max-w-md items-center gap-3 overflow-hidden rounded-lg border py-3 pe-4 ps-3 text-sm font-medium shadow-overlay ${VARIANT_CLASSES[toast.variant]}`}
-          >
-            <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${VARIANT_ICON_WRAP_CLASSES[toast.variant]}`}
-            >
-              <Icon name={VARIANT_ICONS[toast.variant]} className="h-[18px] w-[18px]" />
-            </span>
-            <span className="min-w-0 flex-1">{toast.message}</span>
-
-            {/* A depleting bar along the bottom edge showing the remaining
-                dwell time, so the toast's disappearance is predicted rather
-                than sudden. It animates `transform: scaleX()` from a keyframe
-                declared inline — the duration has to match TOAST_DURATION_MS,
-                and the compositor handles scaleX without repainting. The
-                inline style is the one honest way to bind a CSS duration to a
-                JS constant; a Tailwind class would hardcode it twice. */}
-            <span
-              aria-hidden
-              className={`absolute inset-x-0 bottom-0 h-0.5 origin-right ${VARIANT_BAR_CLASSES[toast.variant]}`}
-              style={{ animation: `toast-countdown ${TOAST_DURATION_MS}ms linear forwards` }}
-            />
-          </div>
-        ))}
-      </div>
+      {toasts.length > 0 &&
+        createPortal(<ToastStack toasts={toasts} />, topDialog ?? document.body)}
 
       {/* Declared here rather than in globals.css because the keyframe exists
-          only to serve the bar above, and keeping it adjacent is what stops
+          only to serve the bar below, and keeping it adjacent is what stops
           the two from drifting apart. */}
       <style>{`@keyframes toast-countdown { from { transform: scaleX(1) } to { transform: scaleX(0) } }`}</style>
     </ToastContext.Provider>
+  );
+}
+
+function ToastStack({ toasts }: { toasts: ToastMessage[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Also lifted into the top layer itself, as a `manual` popover, shown after
+  // the popup it sits in, so it is drawn above it. Being inside the popup
+  // already puts it above the backdrop; this is for the popup's own entrance
+  // animation, whose transform would otherwise pin the stack to the popup's
+  // box (and clip it) for that moment. A browser without popovers (Safari
+  // before 17) ignores the attribute and shows the plain fixed stack, which
+  // is still inside the popup. `manual`: it never closes on an outside click
+  // and never closes anything else.
+  useLayoutEffect(() => {
+    const stack = ref.current;
+    if (!stack || typeof stack.showPopover !== "function") return;
+    if (!stack.matches(":popover-open")) stack.showPopover();
+    return () => {
+      if (stack.matches(":popover-open")) stack.hidePopover();
+    };
+  }, []);
+
+  return (
+    // `flex-col-reverse` so a second toast pushes the stack upward from the
+    // bottom edge: new messages appear nearest the bottom where the eye
+    // already is, instead of shoving the existing one down out of view.
+    //
+    // `top-auto`, `w-auto`, `overflow-visible` and `bg-transparent` undo the
+    // browser's own popover styles (centred, shrink-wrapped, scrolling, filled
+    // with the page color). The unconditional `flex` matters too: it beats
+    // the browser's `display: none` for a popover that isn't shown, so the
+    // stack is visible before showPopover() runs, and where it never can.
+    <div
+      ref={ref}
+      popover="manual"
+      className="pointer-events-none fixed inset-x-0 top-auto bottom-6 z-50 m-0 flex h-auto w-auto flex-col-reverse items-center gap-2 overflow-visible border-0 bg-transparent px-4 py-0"
+    >
+      {toasts.map((toast) => (
+        <ToastItem key={toast.id} toast={toast} />
+      ))}
+    </div>
+  );
+}
+
+function ToastItem({ toast }: { toast: ToastMessage }) {
+  // How long this toast has already been up, read once when it mounts. It
+  // mounts again whenever the stack moves (a popup opens or closes while it
+  // is showing), and that would replay its entrance and restart its
+  // countdown bar, so the bar would run past the toast's real end. Starting
+  // both animations this far in, with a negative delay, picks them up where
+  // they were. Zero for a new toast.
+  const [delay] = useState(() => `${-Math.round(performance.now() - toast.shownAt)}ms`);
+
+  // No `pointer-events-auto`: a toast has nothing to click, and taps go
+  // through it to whatever is underneath. Over a popup that matters: on a
+  // phone a tall popup's buttons reach the bottom of the screen, and a
+  // refusal toast covering שמור would swallow the second try for 4 seconds.
+  return (
+    <div
+      role="status"
+      className={`animate-toast-in relative flex w-full max-w-md items-center gap-3 overflow-hidden rounded-lg border py-3 pe-4 ps-3 text-sm font-medium shadow-overlay ${VARIANT_CLASSES[toast.variant]}`}
+      style={{ animationDelay: delay }}
+    >
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${VARIANT_ICON_WRAP_CLASSES[toast.variant]}`}
+      >
+        <Icon name={VARIANT_ICONS[toast.variant]} className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">{toast.message}</span>
+
+      {/* A depleting bar along the bottom edge showing the remaining
+          dwell time, so the toast's disappearance is predicted rather
+          than sudden. It animates `transform: scaleX()` from a keyframe
+          declared inline — the duration has to match TOAST_DURATION_MS,
+          and the compositor handles scaleX without repainting. The
+          inline style is the one honest way to bind a CSS duration to a
+          JS constant; a Tailwind class would hardcode it twice. */}
+      <span
+        aria-hidden
+        className={`absolute inset-x-0 bottom-0 h-0.5 origin-right ${VARIANT_BAR_CLASSES[toast.variant]}`}
+        style={{ animation: `toast-countdown ${TOAST_DURATION_MS}ms linear ${delay} forwards` }}
+      />
+    </div>
   );
 }
 

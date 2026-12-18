@@ -564,12 +564,11 @@ export function PickLinesEditor({
     saveMutation.mutate(undefined, {
       onSettled: () => {
         setSaving(false);
-        // Closed on failure too, not only on success. Toasts render below
-        // the browser's top layer, where a modal <dialog> lives, so an error
-        // raised with the popup still open would sit behind its dimmed
-        // backdrop, unreadable. A failed save (e.g. P0006, a number below
-        // what's already arranged) also means the grower has to go back and
-        // edit, which is where closing puts them.
+        // Closed on failure too, not only on success: a failed save (e.g.
+        // P0006, a number below what's already arranged) means the grower has
+        // to go back and edit, which is where closing puts them. (The error
+        // toast is readable either way: toasts mount inside the popup on top,
+        // ui/toast.tsx.)
         setConfirmOpen(false);
       },
     });

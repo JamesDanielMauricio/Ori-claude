@@ -171,6 +171,78 @@ test.describe("Backoffice — Grower Inventory Status", () => {
     );
   });
 
+  test("a refused save in the pencil popup shows its toast inside the popup, not behind it", async ({
+    page,
+  }) => {
+    const grower = await createTestGrowerWithProduct();
+    cleanupFns.push(() => deleteTestGrowerWithProduct(grower));
+
+    const adminCompany = await createTestCompany();
+    cleanupFns.push(() => deleteTestCompany(adminCompany.id));
+    const admin = await createTestProfile({ companyId: adminCompany.id, role: "backoffice" });
+    cleanupFns.push(() => deleteTestUser(admin.userId));
+    const adminClient = await signInTestUser(admin.email, admin.password);
+
+    const { data: companyRow, error: companyError } = await adminClient
+      .from("companies")
+      .select("name")
+      .eq("id", grower.companyId)
+      .single();
+    if (companyError) throw companyError;
+    const growerName = companyRow.name;
+
+    const tradeDate = new Date().toISOString().slice(0, 10);
+    const { data, error } = await adminClient.rpc(
+      "initiate_business_day",
+      toInitiateBusinessDayRpcArgs(initiateBusinessDayInputSchema.parse({ tradeDate })),
+    );
+    if (error) throw error;
+    const dayId = data!.id;
+    cleanupFns.push(() => deleteTestTradingDay(dayId));
+
+    // The refusal the stock floor gives when a number goes below what is
+    // already arranged (save_pick_lines, P0006), answered here so the test
+    // needs no arranged order to provoke it.
+    await page.route("**/rest/v1/rpc/save_pick_lines", (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          code: "P0006",
+          message:
+            "CONFLICT: cannot reduce pallets picked + leftover to 3 — 5.00 pallets already arranged to customers for this line",
+          details: null,
+          hint: null,
+        }),
+      }),
+    );
+
+    await page.goto("/login");
+    await page.getByLabel("אימייל").fill(admin.email);
+    await page.getByLabel("סיסמה", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "התחברות" }).click();
+    await expect(page).toHaveURL(/\/backoffice\/shop$/);
+    await page.goto("/backoffice/distributor-grower");
+
+    await page.getByRole("button", { name: `ערוך את מלאי ${growerName}` }).click();
+    const editorDialog = page.getByRole("dialog", { name: `מלאי — ${growerName}` });
+    await editorDialog.getByLabel("משטחים שנקטפו").fill("3");
+    await editorDialog.getByRole("button", { name: "שמור", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "אישור ליקוט" })
+      .getByRole("button", { name: "שמור ושלח" })
+      .click();
+
+    // The editor popup stays open, and the toast is mounted inside it. A
+    // modal popup is drawn above the whole page, so a toast mounted in the
+    // page sat under the popup's dimmed backdrop and could only be read after
+    // closing it (ui/toast.tsx).
+    await expect(editorDialog).toBeVisible();
+    await expect(editorDialog.getByRole("status")).toContainText(
+      "השמירה נכשלה: כבר סודרו 5 משטחים",
+    );
+  });
+
   test("filters growers by pick status and counts who has sent", async ({ page }) => {
     const sentGrower = await createTestGrowerWithProduct();
     cleanupFns.push(() => deleteTestGrowerWithProduct(sentGrower));
