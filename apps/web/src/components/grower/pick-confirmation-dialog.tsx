@@ -57,6 +57,10 @@ export function PickConfirmationDialog({
   return (
     <Dialog open={open} onClose={onClose} title="אישור ליקוט">
       <div className="flex flex-col gap-4">
+        {/* PickLinesEditor saves an empty pick without opening this review
+            (its handleSavePress). This text is for a pick that empties while
+            the review is open: a live update can still reset the lines the
+            person didn't edit. */}
         {families.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {sends ? "לא הוזנו כמויות — הליקוט יישלח ריק." : "לא הוזנו כמויות — הליקוט יישמר ריק."}

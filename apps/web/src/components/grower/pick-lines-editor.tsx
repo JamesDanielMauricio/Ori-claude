@@ -574,6 +574,22 @@ export function PickLinesEditor({
     });
   }
 
+  // "שמור" opens the review (PickConfirmationDialog), except on a pick with
+  // nothing in it: no line with a pick, a leftover or a comment. Its review
+  // had nothing to list but "לא הוזנו כמויות", so the pick is saved at once
+  // (owner's request, 2026-12-18, as for an empty order). Where "שמור" also
+  // sends (`submitOnSave`), that sends the empty pick, which is how a grower
+  // reports nothing today; on a draft pick that takes one press even with
+  // nothing edited (`canSaveUnchanged`). The bar's "שומר…" shows the save
+  // under way, and its toast that it landed.
+  function handleSavePress() {
+    if (reviewFamilies.length === 0) {
+      handleSave();
+      return;
+    }
+    setConfirmOpen(true);
+  }
+
   const locked = pickStatus === "closed" || readOnly;
 
   if (linesQuery.isLoading) {
@@ -767,7 +783,7 @@ export function PickLinesEditor({
           canSaveUnchanged={submitOnSave && pickStatus === "draft"}
           sticky={sticky}
           onDiscard={handleDiscard}
-          onSave={() => setConfirmOpen(true)}
+          onSave={handleSavePress}
         />
       )}
 
