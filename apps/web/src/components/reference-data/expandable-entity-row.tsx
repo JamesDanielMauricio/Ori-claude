@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Icon } from "@/components/ui/icon";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 
 // One row of the "בשם מגדל" / "בשם לקוח" oversight screens — a grower or a
@@ -108,14 +109,7 @@ export function ExpandableEntityRow({
           title={remindLabel}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent ring-1 ring-inset ring-accent/25 transition-colors duration-150 enabled:hover:bg-accent enabled:hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {reminding ? (
-            <span
-              aria-hidden
-              className="animate-spin-loop h-3 w-3 rounded-full border-2 border-current border-t-transparent"
-            />
-          ) : (
-            <Icon name="bell" className="h-3.5 w-3.5" />
-          )}
+          {reminding ? <Spinner size="small" /> : <Icon name="bell" className="h-3.5 w-3.5" />}
         </button>
 
         {/* Upload — fill this row's pick from a spreadsheet (workbook Task

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { QueryError } from "@/components/ui/query-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth-context";
 import { errorMessage } from "@/lib/error-message";
@@ -166,12 +167,7 @@ export default function UserProfilePage() {
 
           <div className="flex gap-2">
             <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending && (
-                <span
-                  aria-hidden
-                  className="animate-spin-loop h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent"
-                />
-              )}
+              {saveMutation.isPending && <Spinner />}
               {saveMutation.isPending ? "שומר…" : "שמור"}
             </Button>
             <Button

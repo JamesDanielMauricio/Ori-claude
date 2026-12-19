@@ -46,6 +46,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { QueryError } from "@/components/ui/query-error";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/error-message";
 import {
@@ -127,8 +128,10 @@ export default function NewArrangementPage() {
   // live in the backoffice layout, above this screen, so leaving the grid and
   // coming back finds them; unsaved-changes.tsx says what empties them.
   const { dayOf, updateDay } = useUnsavedChanges();
-  // "הצע סידור" is reading the history and working the proposal out.
-  const [proposing, setProposing] = useState(false);
+  // "הצע סידור" is reading the history and working the proposal out: for
+  // how many products (the ones the distributor approved), said on the bar
+  // above the grid while it works. Null when it is not working.
+  const [proposing, setProposing] = useState<number | null>(null);
   // What "הצע סידור" is asking before it proposes anything — see askToSuggest.
   const [suggestAsk, setSuggestAsk] = useState<SuggestAsk | null>(null);
   // "בטל שינויים" is asking before it throws the unsaved changes away.
@@ -428,9 +431,9 @@ export default function NewArrangementPage() {
    * be typed on it in the meantime for the suggestion to replace.
    */
   const suggestArrangement = async (varieties: ReadonlySet<string>) => {
-    if (!boardDay || !arrangement || savingChanges || proposing) return;
+    if (!boardDay || !arrangement || savingChanges || proposing !== null) return;
     if (unsavedCount > 0) return;
-    setProposing(true);
+    setProposing(varieties.size);
     try {
       const learnedFrom = await readEngineHistory(supabase, boardDay.trade_date);
       // The day as it stands NOW, from the same cache entry, not as it stood
@@ -470,7 +473,7 @@ export default function NewArrangementPage() {
     } catch (error) {
       showToast(`חישוב הצעת הסידור נכשל: ${errorMessage(error)}`, "error");
     } finally {
-      setProposing(false);
+      setProposing(null);
     }
   };
 
@@ -576,7 +579,7 @@ export default function NewArrangementPage() {
   // it works a suggestion out: the engine plans against what is saved only,
   // so a number typed meanwhile would be planned over — and then thrown away,
   // since the suggestion takes the day's lines (see suggestArrangement).
-  const gridEditable = editable && !savingChanges && !proposing;
+  const gridEditable = editable && !savingChanges && proposing === null;
   // A refusal stays on the bar even once there is nothing left to save: a
   // conflict can let go of every change it was about.
   const showBar = editable && (unsavedCount > 0 || unsaved.refusal !== null);
@@ -619,8 +622,9 @@ export default function NewArrangementPage() {
                 that is false while the suggestion is being worked out, and
                 the button stays then, disabled, saying so. */}
             {editable && !savingChanges && unsavedCount === 0 && (
-              <Button onClick={askToSuggest} disabled={proposing}>
-                {proposing ? "מחשב הצעה…" : "הצע סידור"}
+              <Button onClick={askToSuggest} disabled={proposing !== null}>
+                {proposing !== null && <Spinner />}
+                <span>{proposing !== null ? "מחשב הצעה…" : "הצע סידור"}</span>
               </Button>
             )}
             <Link
@@ -675,6 +679,25 @@ export default function NewArrangementPage() {
               בטל שינויים
             </Button>
           </div>
+        </div>
+      )}
+
+      {/* While "הצע סידור" works its suggestion out. The grid is held
+          meanwhile (gridEditable), and without this nothing says why a
+          number cannot be typed. Never beside the unsaved-changes bar: the
+          suggestion is only asked for with nothing unsaved. */}
+      {proposing !== null && (
+        <div
+          role="status"
+          className="mb-3 flex items-center gap-2 rounded-md bg-accent-soft px-4 py-3 text-sm text-ink ring-1 ring-inset ring-accent/30"
+        >
+          <Spinner />
+          <span>
+            {proposing === 1
+              ? "מחשב הצעת סידור למוצר אחד…"
+              : `מחשב הצעת סידור ל-${proposing} מוצרים…`}{" "}
+            אפשר להקליד שוב כשההצעה מוכנה.
+          </span>
         </div>
       )}
 
