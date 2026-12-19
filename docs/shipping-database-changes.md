@@ -12,12 +12,17 @@ business).
 - **`main`** is live. Going live is a pull request from `staging` into `main`.
 - Both are protected (Settings → Rules → Rulesets, "protect staging" and
   "protect main"): changes only by pull request, with a green `ci` check; no
-  force-push, no deletion. Into `main`, only merge commits: a squash or rebase
-  would give `main` commits that `staging` doesn't have, and the next release
-  would conflict.
+  force-push, no deletion.
+- Into `main`, also a green `migrate-staging` check: only a commit that has
+  been on `staging`, with its migrations run there, can go live. So a red
+  staging job holds every release until it's fixed.
+- Into `main`, only merge commits: a squash or rebase would give `main`
+  commits that `staging` doesn't have, and the next release would conflict.
 - A release takes everything on `staging`, so `staging` must always be fit to
   go live. Work that isn't ready waits in its branch, or ships hidden
   (docs/HIDDEN_FEATURES.md).
+- There is no shortcut to live: an urgent fix goes through `staging` like
+  everything else (two `ci` runs, about half an hour).
 
 ## The routine
 
@@ -51,17 +56,31 @@ business).
 Merging into `main` is going live, so merge when it's a good moment for live —
 not while customers are ordering.
 
-**Never paste a migration file into either project's SQL Editor.** Pasting
-writes nothing to Drizzle's log, so the job would run that file again. If it
-ever happens, tell Claude before the next merge. (Until 2026-12-20 staging was
-migrated by hand and 0114–0125 had been pasted there: the first
-`migrate-staging` run applied them again, which each of them allows, and
-recorded them.)
+**Only the two jobs migrate staging and live.** Never paste a migration file
+into either project's SQL Editor, and never point `pnpm db:migrate` or
+`drizzle-kit` (`migrate`, `push`) at either of them.
+- Pasting writes nothing to Drizzle's log, so the job would run that file
+  again.
+- Running Drizzle by hand writes the log from your own checkout. A file that
+  differs from the merged one (an unmerged branch, or other line endings) is
+  recorded under another fingerprint, and the job then refuses that database
+  until its log is repaired.
+- Some older migration files say to run them on dev (staging) by hand first.
+  That predates the jobs: don't. Don't edit those files either: a file that
+  has run is never edited.
+
+If either ever happens, tell Claude before the next merge. (Until 2026-12-20
+staging was migrated by hand. Its log stopped at 0113: 0114–0124 had been
+pasted into its SQL Editor, and 0125 had never run there. So the first
+`migrate-staging` run applies 0114–0125: the pasted files again, which each of
+them allows, and 0125 for the first time.)
 
 **Never revert a merged migration.** Reverting a pull request does not undo a
 database change, and the job then refuses: the database has run a file the
-branch no longer has. Fix it with a new file instead. This holds for `staging`
-too: once a migration's pull request is merged there, it has run on staging.
+branch no longer has. A new file does not clear that refusal. Put the exact
+file back first (same name, same `when`, same bytes: revert the revert), then
+fix forward with a new file. This holds for `staging` too: once a migration's
+pull request is merged there, it has run on staging.
 
 **Still by hand:**
 - fixes to real records: one-off SQL that is not a migration, which Claude
@@ -87,13 +106,20 @@ GitHub environment (`MIGRATION_TARGETS` in
 | GitHub environment | `live-database` | `staging` (only the `staging` branch may use it) |
 | Rows written before the job | up to 0106 (the one-time backfill) | up to 0113 (`drizzle-kit migrate` by hand) |
 
-- The address must name the target's project, in its user name
-  (`postgres.<ref>`, the session pooler) or its host (`db.<ref>.supabase.co`).
-  Any other address is refused before anything connects to it.
+- The address must name the target's project. Any other address is refused
+  before anything connects to it.
+  - Live's job checks the user name (`postgres.<ref>`, the session pooler) or
+    the host (`db.<ref>.supabase.co`), as it has since 2026-11-18.
+  - Staging's job is stricter. The address must be one Supabase shows for
+    staging (session pooler or direct, port 5432, database `postgres`), with
+    nothing after a `?` but `sslmode`, a single host, and no part that names
+    another project. Without that, a setting such as `?user=` or a second
+    host could send the connection somewhere else.
 - Rows written before the job took over must be in the log, and are compared
   by `when` alone: they came from other checkouts, whose line endings give the
   same files other hashes. Every later row was written by the job, so it must
-  be this checkout's file, byte for byte.
+  be this checkout's file, byte for byte. (Since 2026-12-20, `.gitattributes`
+  keeps migration files' line endings the same in every checkout.)
 
 ## One-time setup
 
@@ -149,13 +175,16 @@ GitHub environment (`MIGRATION_TARGETS` in
      pooler address (Supabase → ori-staging → Connect → Session pooler), with
      its password, exactly like `LIVE_DATABASE_URL`.
 3. **The rulesets.** "protect staging" (pull request + `ci`, no force-push or
-   deletion) and "protect main" (the same, and merge commits only).
+   deletion) and "protect main" (the same, plus `migrate-staging`, and merge
+   commits only).
 4. **Vercel: nothing to do.** It builds every branch with its Preview
    settings, which point at staging; `staging` is one more branch.
 5. **The first run.** Merging the setup pull request into `staging` runs the
-   job for the first time. Staging's log ends at 0113 (checked read-only on
-   2026-12-20), so that run applies 0114–0125, all of them pasted there by hand
-   before except 0125, and records them.
+   job for the first time. Staging's log ended at 0113 (checked read-only on
+   2026-12-20), so that run applies 0114–0125 in one go and records them:
+   0114–0124 for the second time (they had been pasted), 0125 for the first.
+   It was rehearsed beforehand in `ci` on the setup pull request, on a local
+   Supabase stack put in staging's state.
 
 ## When a migrate job is red
 
@@ -173,7 +202,9 @@ GitHub environment (`MIGRATION_TARGETS` in
     quote customers' data.
 - **Fix it in a new pull request**, never by hand on the database. Merging it
   runs the job again. To retry unchanged (e.g. after fixing the secret), use
-  *Re-run jobs* on the run's page.
+  *Re-run jobs* on the page of that job's **latest** run. An older run checks
+  out older files: once a newer run has applied newer ones, it refuses, naming
+  files it doesn't know.
 - **Never use Vercel's "Force Promote"** on a held live deployment: it would
   serve the new site against the old database.
 
@@ -192,5 +223,6 @@ skipped for good, without a word, if:
 
 The `ci` check stops the first two before a merge: a test reads the real journal.
 Both migrate jobs stop all three before running anything, and name the file.
-The fix is always a new pull request that gives the file a new, current `when`,
-or a new migration that puts the database right.
+The fix for the first two is a new pull request that gives the file a new,
+current `when`. For the third, put the exact file back first (see "Never
+revert a merged migration"), then fix forward.

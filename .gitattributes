@@ -1,0 +1,5 @@
+# Migration files: Drizzle records each file's sha256 when it runs, and the
+# migrate jobs compare those records with this checkout's files. Keep their
+# line endings LF in every checkout, Windows included, so every checkout
+# computes the same hash. See docs/shipping-database-changes.md.
+packages/db/migrations/*.sql text eol=lf

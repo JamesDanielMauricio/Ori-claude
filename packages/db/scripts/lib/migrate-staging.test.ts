@@ -1,7 +1,9 @@
+import net from "node:net";
+
 import { describe, expect, it } from "vitest";
 
 import { LIVE_PROJECT_REF, MIGRATION_TARGETS, STAGING_PROJECT_REF, type JournalEntry, type LoggedRow } from "./live-migration-guard";
-import { migrateLive, migrateTarget, targetFromArguments, type LiveConnection, type MigrateDeps } from "./migrate-live";
+import { connectToLive, migrateLive, migrateTarget, targetFromArguments, type LiveConnection, type MigrateDeps } from "./migrate-live";
 
 // The migrate-staging job's run: the shared migrateTarget with the staging
 // target. Live's runs are tested in migrate-live.test.ts, unchanged.
@@ -130,6 +132,38 @@ describe("targetFromArguments", () => {
     ]) {
       const target = targetFromArguments(args);
       expect("refused" in target, args.join(" ")).toBe(true);
+    }
+  });
+});
+
+describe("connectToLive names the database that did not answer", () => {
+  // A server that takes the connection and never says a word.
+  async function silentServer() {
+    const sockets = new Set<net.Socket>();
+    const server = net.createServer((socket) => {
+      sockets.add(socket);
+      socket.on("error", () => {});
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as net.AddressInfo;
+    const close = async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    };
+    return { url: `postgresql://postgres.${STAGING_PROJECT_REF}:pw@127.0.0.1:${port}/postgres`, close };
+  }
+
+  it.each([
+    ["staging's job (label staging)", { label: "staging" }, "staging did not answer within 0.3 seconds"],
+    ["live's job (no label)", {}, "live did not answer within 0.3 seconds"],
+  ])("%s", async (_name, options, message) => {
+    const server = await silentServer();
+    const connection = connectToLive(server.url, "unused", { readDeadlineMs: 300, ...options });
+    try {
+      await expect(connection.readLog()).rejects.toThrow(message);
+    } finally {
+      await connection.end();
+      await server.close();
     }
   });
 });

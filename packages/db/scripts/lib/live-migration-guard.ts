@@ -33,9 +33,10 @@ export const BACKFILL_FLOOR_WHEN = 1793307600000;
 // 0113's `when`. Until migrate-staging.yml took over (2026-12-20), staging was
 // migrated by hand. Its log records 0000–0113, written by `drizzle-kit migrate`
 // from two checkouts: a Windows one, whose line endings give the files other
-// hashes, and a Mac one. 0114 onwards were pasted into its SQL Editor, which
-// records nothing, so the job's first run applies them again (each of them is
-// written to be safe to run twice) and records them.
+// hashes, and a Mac one. Nothing recorded 0114 onwards: 0114–0124 had been
+// pasted into its SQL Editor, which records nothing, and 0125 had not run there
+// at all. So the job's first run applies 0114 onwards: the pasted files again
+// (each of them is written to be safe to run twice), 0125 for the first time.
 export const STAGING_FLOOR_WHEN = 1796032325627;
 
 export type JournalEntry = { idx: number; when: number; tag: string };
@@ -65,6 +66,9 @@ export type MigrationTarget = {
   floorWhen: number;
   // The refusal when the log does not reach floorWhen.
   belowFloor: string;
+  // How closely the address is checked (isTargetDatabaseUrl). Live keeps the
+  // check it has had since 2026-11-18; staging's is the strict one.
+  strictAddress: boolean;
 };
 
 export const MIGRATION_TARGETS: Readonly<Record<MigrationTargetName, Readonly<MigrationTarget>>> = Object.freeze({
@@ -77,6 +81,7 @@ export const MIGRATION_TARGETS: Readonly<Record<MigrationTargetName, Readonly<Mi
     floorWhen: BACKFILL_FLOOR_WHEN,
     belowFloor:
       "Live's migration log does not reach 0106 yet. Run packages/db/scripts/backfill-live-migration-log.sql on live once (SQL Editor), then re-run this job. Without it, every file from 0034 on would run again on real data.",
+    strictAddress: false,
   }),
   staging: Object.freeze({
     name: "staging",
@@ -87,6 +92,7 @@ export const MIGRATION_TARGETS: Readonly<Record<MigrationTargetName, Readonly<Mi
     floorWhen: STAGING_FLOOR_WHEN,
     belowFloor:
       "Staging's migration log does not reach 0113, the last file it recorded before this job took over, so this is not the database the job was set up on (was staging reset or replaced?). Nothing was run. Ask Claude, and never mark a file as applied without running it.",
+    strictAddress: true,
   }),
 });
 
@@ -96,8 +102,10 @@ export const MIGRATION_TARGETS: Readonly<Record<MigrationTargetName, Readonly<Mi
 // nowhere else. It PROTECTS AGAINST migrating the wrong database because the
 // secret holds another project's address (staging's in live's secret, or the
 // reverse) — including one that merely mentions the ref somewhere else, such
-// as inside the password.
+// as inside the password. A strict target (staging) also needs the rest of
+// the address to agree: see strictAddressProblem.
 export function isTargetDatabaseUrl(target: MigrationTarget, url: string): boolean {
+  if (target.strictAddress) return strictAddressProblem(target, url) === null;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -105,6 +113,71 @@ export function isTargetDatabaseUrl(target: MigrationTarget, url: string): boole
     return false;
   }
   return parsed.username === `postgres.${target.ref}` || parsed.hostname === `db.${target.ref}.supabase.co`;
+}
+
+// The only setting an address may carry after its "?", and only with values
+// that ask for encryption. It changes nothing: the job encrypts anyway
+// (connectToLive's ssl: "require", which an address cannot override).
+const ALLOWED_SSLMODES = new Set(["require", "verify-ca", "verify-full"]);
+// A Supabase session pooler's host, e.g. aws-0-eu-central-1.pooler.supabase.com.
+const POOLER_HOST = /^[a-z0-9-]+\.pooler\.supabase\.com$/;
+
+// SECURITY (strict targets: staging): the address must be one that Supabase's
+// Connect panel gives for the target's project, and nothing in it may send the
+// connection anywhere else. Accepted: the session pooler (user postgres.<ref>
+// at *.pooler.supabase.com) or the direct address (user postgres at
+// db.<ref>.supabase.co), port 5432, database postgres, and nothing after a "?"
+// but sslmode. It ALLOWS the address Supabase shows, pasted as it is. It
+// PROTECTS AGAINST an address that names the target in one place and another
+// project in another, which postgres.js (the library the job connects with)
+// would follow:
+// - settings after a "?" become login settings, and replace the user name or
+//   the database (?user=postgres.<other ref>, ?options=reference=<other ref>);
+// - a comma after the @ is a list of hosts, tried in turn;
+// - a "#" hides the rest of the address from this check, but not from postgres.js;
+// - user postgres.<ref> at db.<other ref>.supabase.co names two projects.
+// Returns why it is refused, as a few words that never quote the address (the
+// job's log is public); null when it is the target's address.
+export function strictAddressProblem(target: MigrationTarget, url: string): string | null {
+  const notTarget = `it is not the ${target.label} project's address (${target.ref})`;
+  const notAnAddress = "it is not a database address (postgresql://…): if the password has a / or ? in it, write them as %2F and %3F";
+  const badPercent = "it has a % that is not followed by two hexadecimal digits: write a % in the password as %25";
+  if (!/^postgres(ql)?:\/\//i.test(url)) return notAnAddress;
+  if (url.includes("#")) return "it has a # in it: if the password has one, write it as %23";
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return notAnAddress;
+  }
+  const settings = [...parsed.searchParams.entries()];
+  if (settings.length > 1 || settings.some(([key, value]) => key !== "sslmode" || !ALLOWED_SSLMODES.has(value))) {
+    return "it has settings after a ?: remove them (sslmode=require is the only one allowed)";
+  }
+  // postgres.js reads its hosts from after the FIRST @ up to the first / or ?,
+  // percent-decoded, and takes a comma there as a list of hosts.
+  const authority = url.slice(url.indexOf("://") + 3).split(/[?/]/)[0] ?? "";
+  let hosts: string;
+  let user: string;
+  try {
+    hosts = decodeURIComponent(authority.slice(authority.indexOf("@") + 1));
+    user = decodeURIComponent(parsed.username);
+    // Decoded only to know postgres.js can: it would fail on a bad % here.
+    decodeURIComponent(parsed.password);
+  } catch {
+    return badPercent;
+  }
+  if (hosts.includes(",")) return "it names more than one host";
+  const host = parsed.hostname.toLowerCase();
+  const isTarget =
+    (host === `db.${target.ref}.supabase.co` && user === "postgres") ||
+    (POOLER_HOST.test(host) && user === `postgres.${target.ref}`);
+  if (!isTarget) return notTarget;
+  if (parsed.pathname !== "/postgres") return "its database is not postgres: the address must end in /postgres";
+  if (parsed.port !== "" && parsed.port !== "5432") {
+    return "its port is not 5432: use the Session pooler (5432), not the Transaction pooler";
+  }
+  return null;
 }
 
 export function isLiveDatabaseUrl(url: string): boolean {
@@ -116,6 +189,11 @@ export function isLiveDatabaseUrl(url: string): boolean {
 export function targetUrlProblem(target: MigrationTarget, databaseUrl: string | undefined): string | null {
   if (!databaseUrl) {
     return `DATABASE_URL is empty: the ${target.secretName} secret is missing from the ${target.environmentName} environment (GitHub → Settings → Environments → ${target.environmentName}).`;
+  }
+  if (target.strictAddress) {
+    const reason = strictAddressProblem(target, databaseUrl);
+    if (reason === null) return null;
+    return `The ${target.secretName} secret is refused: ${reason}. Nothing was run. Put ${target.label}'s session pooler address in it, as Supabase shows it (the ${target.label} project → Connect → Session pooler), with its password.`;
   }
   if (!isTargetDatabaseUrl(target, databaseUrl)) {
     return `The ${target.secretName} secret is not the ${target.label} project (${target.ref}). Nothing was run. Put ${target.label}'s session pooler address in the secret.`;
