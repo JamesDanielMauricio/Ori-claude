@@ -9,9 +9,10 @@
 // database and the other's storage. And the database HOST cannot tell the two
 // apart: dev and live sit on the same Tokyo pooler.
 
-import { LIVE_PROJECT_REF } from "./live-migration-guard";
+import { LIVE_PROJECT_REF, STAGING_PROJECT_REF } from "./live-migration-guard";
 
-export const DEV_PROJECT_REF = "owjgzyxuldmgvwxnhrom";
+// The staging project ("ori-staging"), which these data scripts call dev.
+export const DEV_PROJECT_REF = STAGING_PROJECT_REF;
 
 export type TargetProject = { ref: string; label: "live" | "dev" | "other" };
 

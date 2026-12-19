@@ -1,6 +1,7 @@
-// The migrate-live job's whole run, on ONE connection to live:
-//   1. refuse unless the address is live's (before connecting at all);
-//   2. read live's migration log and let the guard decide (live-migration-guard.ts);
+// A migrate job's whole run, on ONE connection to its target (live for the
+// migrate-live job, staging for migrate-staging; see MIGRATION_TARGETS):
+//   1. refuse unless the address is the target's (before connecting at all);
+//   2. read the target's migration log and let the guard decide (live-migration-guard.ts);
 //   3. run the new files with Drizzle's own migrator — the same function
 //      `drizzle-kit migrate` calls, so all of them run in one transaction;
 //   4. read the log again: every file of the run must now be recorded.
@@ -14,7 +15,14 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
-import { checkLiveMigrationLog, liveUrlProblem, type JournalEntry, type LoggedRow } from "./live-migration-guard";
+import {
+  checkMigrationLog,
+  MIGRATION_TARGETS,
+  targetUrlProblem,
+  type JournalEntry,
+  type LoggedRow,
+  type MigrationTarget,
+} from "./live-migration-guard";
 
 export type LiveConnection = {
   readLog(): Promise<LoggedRow[]>;
@@ -42,9 +50,15 @@ const LIVE_CONNECTION_OPTIONS = {
 // reconnecting while a server keeps hanging up on it (for example when the two
 // sides cannot agree on encryption), which would otherwise spin until the job's
 // own time limit. Drizzle's run itself has no deadline here: a long migration
-// is allowed to take its time.
-export function connectToLive(url: string, migrationsFolder: string, options: { readDeadlineMs?: number } = {}): LiveConnection {
+// is allowed to take its time. label: how a timeout names the database
+// (staging's job passes "staging"). Same encrypted, quiet connection for both.
+export function connectToLive(
+  url: string,
+  migrationsFolder: string,
+  options: { readDeadlineMs?: number; label?: string } = {},
+): LiveConnection {
   const readDeadlineMs = options.readDeadlineMs ?? 60_000;
+  const label = options.label ?? "live";
   const sql = postgres(url, LIVE_CONNECTION_OPTIONS);
   return {
     readLog: () =>
@@ -54,7 +68,7 @@ export function connectToLive(url: string, migrationsFolder: string, options: { 
           rows.map((row) => ({ hash: row.hash, when: Number(row.created_at) })),
         ),
         readDeadlineMs,
-        `live did not answer within ${readDeadlineMs / 1000} seconds`,
+        `${label} did not answer within ${readDeadlineMs / 1000} seconds`,
       ),
     migrate: () => migrate(drizzle(sql), { migrationsFolder }),
     // Closes cleanly when nothing is pending; otherwise cuts the line after 1 s.
@@ -104,21 +118,26 @@ export function describeDatabaseError(error: unknown): string {
   return parts.join(" | ");
 }
 
-export async function migrateLive(deps: {
+export type MigrateDeps = {
   databaseUrl: string | undefined;
   journal: JournalEntry[];
   fileHashes: Record<string, string>;
   connect: (url: string) => LiveConnection;
   log: (line: string) => void;
-}): Promise<number> {
-  const { databaseUrl } = deps;
+};
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export async function migrateTarget(deps: MigrateDeps & { target: MigrationTarget }): Promise<number> {
+  const { databaseUrl, target } = deps;
+  const Label = capitalized(target.label);
 
   // SECURITY: the address is checked BEFORE any connection. It ALLOWS a
-  // connection only to an address that names the live project. It PROTECTS
-  // AGAINST migrating some other database, and against sending the password
-  // to it, because the secret was filled in wrong: a refused address is
-  // never connected to.
-  const urlProblem = liveUrlProblem(databaseUrl);
+  // connection only to an address that names the target's project. It
+  // PROTECTS AGAINST migrating some other database, and against sending the
+  // password to it, because the secret was filled in wrong: a refused address
+  // is never connected to.
+  const urlProblem = targetUrlProblem(target, databaseUrl);
   if (urlProblem !== null || databaseUrl === undefined) {
     deps.log(`Refusing: ${urlProblem ?? "no database address."}`);
     return 1;
@@ -130,39 +149,60 @@ export async function migrateLive(deps: {
     try {
       logged = await connection.readLog();
     } catch (error) {
-      deps.log(`Refusing: could not read live's migration log (${describeDatabaseError(error)}). Nothing was run.`);
+      deps.log(`Refusing: could not read ${target.label}'s migration log (${describeDatabaseError(error)}). Nothing was run.`);
       return 1;
     }
 
-    const decision = checkLiveMigrationLog({ databaseUrl, journal: deps.journal, fileHashes: deps.fileHashes, logged });
+    const decision = checkMigrationLog({ target, databaseUrl, journal: deps.journal, fileHashes: deps.fileHashes, logged });
     if (!decision.ok) {
       deps.log(`Refusing: ${decision.reason}`);
       return 1;
     }
     if (decision.pending.length === 0) {
-      deps.log("Live already has every migration file: nothing new to run.");
+      deps.log(`${Label} already has every migration file: nothing new to run.`);
       return 0;
     }
 
-    deps.log(`Live will now run ${decision.pending.length} new migration file(s), in this order:`);
+    deps.log(`${Label} will now run ${decision.pending.length} new migration file(s), in this order:`);
     for (const entry of decision.pending) deps.log(`  ${entry.tag}`);
     try {
       await connection.migrate();
     } catch (error) {
-      deps.log(`Failed: ${describeDatabaseError(error)}. Live is unchanged: the files of this run are applied together or not at all.`);
+      deps.log(`Failed: ${describeDatabaseError(error)}. ${Label} is unchanged: the files of this run are applied together or not at all.`);
       return 1;
     }
 
-    // Green must mean applied: every file of the run is now in live's log.
+    // Green must mean applied: every file of the run is now in the target's log.
     const after = new Set((await connection.readLog()).map((row) => row.when));
     const missing = decision.pending.filter((entry) => !after.has(entry.when));
     if (missing.length > 0) {
-      deps.log(`Failed: Drizzle finished, but live has not recorded ${missing.map((entry) => entry.tag).join(", ")}. Ask Claude.`);
+      deps.log(`Failed: Drizzle finished, but ${target.label} has not recorded ${missing.map((entry) => entry.tag).join(", ")}. Ask Claude.`);
       return 1;
     }
-    deps.log("Done: live has every migration file.");
+    deps.log(`Done: ${target.label} has every migration file.`);
     return 0;
   } finally {
     await connection.end().catch(() => {});
   }
+}
+
+// The migrate-live job's run: always live, whatever else deps holds.
+export function migrateLive(deps: MigrateDeps): Promise<number> {
+  return migrateTarget({ ...deps, target: MIGRATION_TARGETS.live });
+}
+
+// Which target the entry point's arguments name, or why they are refused.
+// No argument is live, so migrate-live.yml's command (`db:migrate-live`, no
+// argument) means what it always has; staging's job passes --target=staging.
+// SECURITY: anything else — an unknown name, a second argument, a misspelled
+// flag — is refused rather than guessed. It ALLOWS exactly the two commands
+// in package.json. It PROTECTS AGAINST a mistyped command silently running
+// against the default target.
+export function targetFromArguments(args: readonly string[]): MigrationTarget | { refused: string } {
+  if (args.length === 0) return MIGRATION_TARGETS.live;
+  const match = args.length === 1 ? /^--target=(live|staging)$/.exec(args[0] ?? "") : null;
+  if (match) return MIGRATION_TARGETS[match[1] as "live" | "staging"];
+  return {
+    refused: `unknown arguments (${args.join(" ")}). Give none for live, or exactly --target=live or --target=staging. Nothing was run.`,
+  };
 }

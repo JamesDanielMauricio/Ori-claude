@@ -1,0 +1,77 @@
+name: Migrate staging
+
+# Runs every new migration file on the STAGING Supabase project after a merge
+# into staging, the way migrate-live.yml does for live after a merge into main:
+# the same script (packages/db/scripts/migrate-live.ts, here with
+# --target=staging), with the same checks. The routine and the setup:
+# docs/shipping-database-changes.md.
+#
+# If it fails, nothing changed: the checks refuse before anything runs, and
+# Drizzle applies all pending files in one transaction, so a failing file
+# undoes the whole run.
+#
+# Vercel does not wait for this job: the staging site (a Preview deployment
+# of the staging branch) is built from the same push and can be up a minute
+# before its migration has finished.
+
+on:
+  # SECURITY: only a push to staging, i.e. a merged pull request, starts this.
+  # It ALLOWS reviewed, merged code to update the staging database. It PROTECTS
+  # AGAINST a pull request (anyone can open one: the repository is public)
+  # running code while holding staging's database address. That is why there
+  # is deliberately no pull_request trigger here.
+  push:
+    branches: [staging]
+
+# One run at a time, and never cancel one halfway through: two quick merges run
+# in order, and the second sees what the first applied.
+concurrency:
+  group: migrate-staging
+  cancel-in-progress: false
+
+# SECURITY: the job's GitHub token can only read the repository. It ALLOWS the
+# checkout. It PROTECTS AGAINST a compromised package in the install step using
+# the token to push code or change the repository's settings.
+permissions:
+  contents: read
+
+jobs:
+  migrate-staging:
+    name: migrate-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # SECURITY: staging's database address (STAGING_DATABASE_URL, with its
+    # password) is stored in this environment, which only the staging branch
+    # may use (Settings → Environments → staging → Deployment branches). It
+    # ALLOWS this job, on a push to staging, to read it. It PROTECTS AGAINST
+    # every other job and branch (ci.yml, pull requests, forks) reading it.
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      # Only the database package and what it depends on: all this job needs.
+      - run: pnpm install --frozen-lockfile --filter @ori/db...
+
+      # One script, one encrypted connection: it refuses unless the address is
+      # staging's and staging's migration log agrees with this checkout, runs
+      # the new files with Drizzle's own migrator, then checks staging recorded
+      # every one. Like live's job, it prints only safe error fields: the log
+      # is public.
+      #
+      # SECURITY: the secret is handed to this one step only, never to the
+      # whole job. It ALLOWS this step to reach staging. It PROTECTS AGAINST the
+      # earlier steps (actions written by others, package install scripts)
+      # reading the staging password from their environment.
+      - name: Migrate staging (guarded)
+        run: pnpm --filter @ori/db db:migrate-staging
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
