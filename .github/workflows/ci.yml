@@ -51,13 +51,6 @@ jobs:
       - name: Run migrations
         run: pnpm db:migrate
 
-      # TEMPORARY: PR #60 only, removed before it merges. Rehearses the
-      # migrate-staging job's first run (0114–0125 on a log that ends at 0113)
-      # on this local stack, then checks the database is exactly as the step
-      # above left it. See the script's header.
-      - name: Rehearse staging's first run (temporary)
-        run: pnpm --filter @ori/db exec tsx scripts/rehearse-staging-first-run.ts
-
       # The WhatsApp dispatcher, served by the local stack's own Edge runtime
       # behind its real gateway, so packages/domain's dispatch-edge.test.ts can
       # call it over HTTP the way the schedule and the office's nudge do.
