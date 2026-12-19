@@ -115,10 +115,11 @@ export function isTargetDatabaseUrl(target: MigrationTarget, url: string): boole
   return parsed.username === `postgres.${target.ref}` || parsed.hostname === `db.${target.ref}.supabase.co`;
 }
 
-// The only setting an address may carry after its "?", and only with values
-// that ask for encryption. It changes nothing: the job encrypts anyway
-// (connectToLive's ssl: "require", which an address cannot override).
-const ALLOWED_SSLMODES = new Set(["require", "verify-ca", "verify-full"]);
+// The only setting an address may carry after its "?": sslmode=require, which
+// is what the job does anyway (connectToLive's ssl: "require", which an
+// address cannot override). verify-ca and verify-full are refused: the job
+// would not honour them, so the address would claim a check that never runs.
+const ALLOWED_SSLMODES = new Set(["require"]);
 // A Supabase session pooler's host, e.g. aws-0-eu-central-1.pooler.supabase.com.
 const POOLER_HOST = /^[a-z0-9-]+\.pooler\.supabase\.com$/;
 
@@ -126,8 +127,9 @@ const POOLER_HOST = /^[a-z0-9-]+\.pooler\.supabase\.com$/;
 // Connect panel gives for the target's project, and nothing in it may send the
 // connection anywhere else. Accepted: the session pooler (user postgres.<ref>
 // at *.pooler.supabase.com) or the direct address (user postgres at
-// db.<ref>.supabase.co), port 5432, database postgres, and nothing after a "?"
-// but sslmode. It ALLOWS the address Supabase shows, pasted as it is. It
+// db.<ref>.supabase.co), port 5432 written out, database postgres, and nothing
+// after a "?" but sslmode=require. It ALLOWS the address Supabase shows, pasted
+// as it is. It
 // PROTECTS AGAINST an address that names the target in one place and another
 // project in another, which postgres.js (the library the job connects with)
 // would follow:
@@ -167,15 +169,17 @@ export function strictAddressProblem(target: MigrationTarget, url: string): stri
   } catch {
     return badPercent;
   }
-  if (hosts.includes(",")) return "it names more than one host";
+  if (hosts.includes(",")) return "it names more than one host (if the password has an @ or a comma, write them as %40 and %2C)";
   const host = parsed.hostname.toLowerCase();
   const isTarget =
     (host === `db.${target.ref}.supabase.co` && user === "postgres") ||
     (POOLER_HOST.test(host) && user === `postgres.${target.ref}`);
   if (!isTarget) return notTarget;
   if (parsed.pathname !== "/postgres") return "its database is not postgres: the address must end in /postgres";
-  if (parsed.port !== "" && parsed.port !== "5432") {
-    return "its port is not 5432: use the Session pooler (5432), not the Transaction pooler";
+  // Written out, never left to postgres.js's default: an empty port would
+  // take the PGPORT environment variable.
+  if (parsed.port !== "5432") {
+    return "its port is not 5432: write :5432 after the host, and use the Session pooler, not the Transaction pooler";
   }
   return null;
 }

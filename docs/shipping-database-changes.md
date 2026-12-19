@@ -111,15 +111,19 @@ GitHub environment (`MIGRATION_TARGETS` in
   - Live's job checks the user name (`postgres.<ref>`, the session pooler) or
     the host (`db.<ref>.supabase.co`), as it has since 2026-11-18.
   - Staging's job is stricter. The address must be one Supabase shows for
-    staging (session pooler or direct, port 5432, database `postgres`), with
-    nothing after a `?` but `sslmode`, a single host, and no part that names
-    another project. Without that, a setting such as `?user=` or a second
-    host could send the connection somewhere else.
+    staging (session pooler or direct, `:5432` written out, database
+    `postgres`), with nothing after a `?` but `sslmode=require`, a single
+    host, and no part that names another project. Without that, a setting
+    such as `?user=` or a second host could send the connection somewhere
+    else.
 - Rows written before the job took over must be in the log, and are compared
   by `when` alone: they came from other checkouts, whose line endings give the
   same files other hashes. Every later row was written by the job, so it must
   be this checkout's file, byte for byte. (Since 2026-12-20, `.gitattributes`
-  keeps migration files' line endings the same in every checkout.)
+  keeps migration files' line endings the same in every checkout. A clone made
+  before that keeps its old line endings until the files are checked out
+  again: delete `packages/db/migrations/*.sql`, then
+  `git checkout -- packages/db/migrations`.)
 
 ## One-time setup
 
@@ -183,8 +187,11 @@ GitHub environment (`MIGRATION_TARGETS` in
    job for the first time. Staging's log ended at 0113 (checked read-only on
    2026-12-20), so that run applies 0114–0125 in one go and records them:
    0114–0124 for the second time (they had been pasted), 0125 for the first.
-   It was rehearsed beforehand in `ci` on the setup pull request, on a local
-   Supabase stack put in staging's state.
+   Before the merge, it was rehearsed in `ci` on the setup pull request: on a
+   local Supabase stack whose migration log was cut back to 0113, with 0125's
+   function and trigger removed. That shows the files run cleanly a second
+   time; it can't show staging's own data, owners or Vault, so those were
+   checked read-only on staging itself.
 
 ## When a migrate job is red
 
@@ -201,7 +208,10 @@ GitHub environment (`MIGRATION_TARGETS` in
     so the database's own detail lines are never printed, because they can
     quote customers' data.
 - **Fix it in a new pull request**, never by hand on the database. Merging it
-  runs the job again. To retry unchanged (e.g. after fixing the secret), use
+  runs the job again. One exception: a Vault secret that a migration asks for
+  by name (0124 refuses to run without `project_url` where the WhatsApp
+  schedule's key is stored) is set by hand in that project's SQL Editor,
+  because no migration file ever holds a secret. To retry unchanged (e.g. after fixing the secret), use
   *Re-run jobs* on the page of that job's **latest** run. An older run checks
   out older files: once a newer run has applied newer ones, it refuses, naming
   files it doesn't know.

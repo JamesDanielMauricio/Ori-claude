@@ -27,9 +27,7 @@ describe("staging's address check: what it accepts", () => {
     ["a pooler in another region", `postgresql://postgres.${S}:pw@aws-1-eu-central-1.pooler.supabase.com:5432/postgres`],
     ["the direct address", `postgresql://postgres:pw@db.${S}.supabase.co:5432/postgres`],
     ["the postgres:// spelling", `postgres://postgres.${S}:pw@${POOLER}:5432/postgres`],
-    ["no port (5432 is the default)", `postgresql://postgres.${S}:pw@${POOLER}/postgres`],
     ["sslmode=require", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=require`],
-    ["sslmode=verify-full", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=verify-full`],
     ["the direct host in capitals", `postgresql://postgres:pw@DB.${S.toUpperCase()}.SUPABASE.CO:5432/postgres`],
     ["a percent-encoded password", `postgresql://postgres.${S}:p%40s%23s%2Fw%3F@${POOLER}:5432/postgres`],
     ["an @ left unencoded in the password", `postgresql://postgres.${S}:p@ss@${POOLER}:5432/postgres`],
@@ -59,6 +57,7 @@ describe("staging's address check: what it refuses, and why", () => {
     ["sslmode plus another setting", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=require&user=x`, "settings after a ?"],
     ["sslmode twice", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=require&sslmode=require`, "settings after a ?"],
     ["sslmode=disable", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=disable`, "settings after a ?"],
+    ["sslmode=verify-full, which the job would not honour", `postgresql://postgres.${S}:pw@${POOLER}:5432/postgres?sslmode=verify-full`, "settings after a ?"],
     // More than one host, or a part hidden from the check.
     ["a second host after a comma", `postgresql://postgres.${S}:pw@${POOLER},db.${L}.supabase.co:5432/postgres`, "more than one host"],
     ["a second host after %2C", `postgresql://postgres.${S}:pw@${POOLER}%2Cdb.${L}.supabase.co:5432/postgres`, "more than one host"],
@@ -68,6 +67,7 @@ describe("staging's address check: what it refuses, and why", () => {
     ["another database", `postgresql://postgres.${S}:pw@${POOLER}:5432/other`, "database is not postgres"],
     ["no database", `postgresql://postgres.${S}:pw@${POOLER}:5432`, "database is not postgres"],
     ["the transaction pooler's port", `postgresql://postgres.${S}:pw@${POOLER}:6543/postgres`, "port is not 5432"],
+    ["no port (postgres.js would take PGPORT)", `postgresql://postgres.${S}:pw@${POOLER}/postgres`, "port is not 5432"],
     ["a % that encodes nothing", `postgresql://postgres.${S}:p%zz@${POOLER}:5432/postgres`, "a % that is not followed"],
     ["an unencoded / in the password", `postgresql://postgres.${S}:p/w@${POOLER}:5432/postgres`, "not a database address"],
     ["another scheme", `https://postgres.${S}:pw@${POOLER}:5432/postgres`, "not a database address"],
@@ -109,7 +109,7 @@ describe("what staging's check accepts is what postgres.js connects to", () => {
     [POOLER, `db.${S}.supabase.co`, `db.${L}.supabase.co`, `DB.${S.toUpperCase()}.SUPABASE.CO`, `${POOLER},db.${L}.supabase.co`, `${POOLER}%2Cdb.${L}.supabase.co`, "127.0.0.1", `${POOLER}#,db.${L}.supabase.co`],
     [":5432", "", ":6543"],
     ["/postgres", "/other", ""],
-    ["", "?sslmode=require", `?user=postgres.${L}`, `?options=reference%3D${L}`, `?database=other`],
+    ["", "?sslmode=require", "?sslmode=verify-full", `?user=postgres.${L}`, `?options=reference%3D${L}`, `?database=other`],
   ).map(([scheme, user, password, host, port, path, query]) => `${scheme}${user}:${password}@${host}${port}${path}${query}`);
 
   it(`holds for all ${urls.length} combinations of user, password, host, port, database and settings`, async () => {
