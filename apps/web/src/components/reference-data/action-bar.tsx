@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 
 // Pinned, the bar is drawn as a floating toolbar rather than as the
 // full-bleed strip the in-flow version is. Two reasons, both visual:
@@ -88,12 +89,7 @@ export function ActionBar({
         {/* A spinning ring during the save, not just the word "שומר…".
             The text alone changes by two characters and is easy to miss;
             a moving element is unambiguous proof the click registered. */}
-        {saving && (
-          <span
-            aria-hidden
-            className="animate-spin-loop h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent"
-          />
-        )}
+        {saving && <Spinner />}
         {/* The word is a <span> of its own, for Chrome's "Translate this
             page". The translator swaps every bit of text on the page for
             its own <font> tags, while React still points at the text it

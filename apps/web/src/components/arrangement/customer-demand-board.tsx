@@ -4,6 +4,7 @@ import { useState } from "react";
 import { inputClassName } from "@/components/reference-data/form-field";
 import { StatusPill, type StatusTone } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import { Spinner } from "@/components/ui/spinner";
 import { blockWheel } from "@/lib/integer-input";
 import { isClearingDraft, limitToOneDecimal } from "@/lib/pallet-input";
 
@@ -544,10 +545,7 @@ function CustomerCard({
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent ring-1 ring-inset ring-accent/25 transition-colors duration-150 enabled:hover:bg-accent enabled:hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-40"
           >
             {remindingId === customer.customerId ? (
-              <span
-                aria-hidden
-                className="animate-spin-loop h-3 w-3 rounded-full border-2 border-current border-t-transparent"
-              />
+              <Spinner size="small" />
             ) : (
               <Icon name="bell" className="h-3.5 w-3.5" />
             )}
