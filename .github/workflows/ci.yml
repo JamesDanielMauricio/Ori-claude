@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Every push to the two long-lived branches (staging: each merged pull
+  # request; main: each release), and every pull request, whatever its base.
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
 jobs:
